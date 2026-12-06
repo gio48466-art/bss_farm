@@ -1,4 +1,4 @@
--- BSS AutoFarm v8.2 (Quest & Convert Wait Fix)
+-- BSS AutoFarm v9.0 (Black UI + Tabs + Field Bounds Fix)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -13,119 +13,198 @@ local Settings = {
     AutoDig = false,
     AutoConvert = true,
     AutoQuest = false,
-    CollectAllTokens = true,
     Noclip = false,
     WalkSpeed = 80,
-    CollectRadius = 55,
     SelectedField = "Sunflower Field",
     TargetQuestNPC = "Mother Bear",
-    AnchorPos = nil,
+    FieldCenter = nil, -- Векторная позиция центра
+    FieldSize = nil,   -- Размер поля
     MenuVisible = true,
     PotatoMode = false
 }
 local IsConverting, ScriptRunning = false, true
 local lastQuestTime = 0
-local questInterval = 60 -- Раз в 60 секунд
+local questInterval = 60
 
--- [ИНТЕРФЕЙС ОСТАЛСЯ ТАКИМ ЖЕ, БОЛЬШИЕ КНОПКИ]
 local ok, uiParent = pcall(function() return gethui and gethui() or CoreGui end)
 if not ok or not uiParent then uiParent = LocalPlayer:WaitForChild("PlayerGui") end
-if uiParent:FindFirstChild("BSS_FarmV8") then uiParent:FindFirstChild("BSS_FarmV8"):Destroy() end
+if uiParent:FindFirstChild("BSS_FarmV9") then uiParent:FindFirstChild("BSS_FarmV9"):Destroy() end
 
+-- СТРОГИЙ ЧЕРНЫЙ ДИЗАЙН
 local ScreenGui = Instance.new("ScreenGui", uiParent)
-ScreenGui.Name = "BSS_FarmV8"
+ScreenGui.Name = "BSS_FarmV9"
 ScreenGui.ResetOnSpawn = false
 
 local MainFrame = Instance.new("Frame", ScreenGui)
-MainFrame.Size = UDim2.new(0, 320, 0, 630) 
-MainFrame.Position = UDim2.new(0.5, -160, 0.15, 0)
-MainFrame.BackgroundColor3 = Color3.fromRGB(26, 28, 36)
+MainFrame.Size = UDim2.new(0, 320, 0, 480) 
+MainFrame.Position = UDim2.new(0.5, -160, 0.2, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(10, 10, 10) -- Черный фон
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
 MainFrame.Draggable = true
-Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
+
+-- Рамка вокруг
+local UIStroke = Instance.new("UIStroke", MainFrame)
+UIStroke.Color = Color3.fromRGB(50, 50, 50)
+UIStroke.Thickness = 2
 
 local Title = Instance.new("TextLabel", MainFrame)
-Title.Size = UDim2.new(1, 0, 0, 40)
-Title.BackgroundColor3 = Color3.fromRGB(36, 39, 50)
-Title.Text = " BSS AutoFarm v8.2 [RightShift]"
-Title.TextColor3 = Color3.fromRGB(255, 215, 0)
+Title.Size = UDim2.new(1, 0, 0, 35)
+Title.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+Title.Text = " BSS AutoFarm v9.0 [RightShift]"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.Font = Enum.Font.GothamBold
-Title.TextSize = 15
+Title.TextSize = 14
 Title.TextXAlignment = Enum.TextXAlignment.Left
-Instance.new("UICorner", Title).CornerRadius = UDim.new(0, 8)
 
 local StatusBar = Instance.new("TextLabel", MainFrame)
 StatusBar.Size = UDim2.new(1, 0, 0, 25)
 StatusBar.Position = UDim2.new(0, 0, 1, -25)
-StatusBar.BackgroundColor3 = Color3.fromRGB(36, 39, 50)
-StatusBar.Text = "Статус: Ожидание..."
+StatusBar.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+StatusBar.Text = "Status: Idle"
 StatusBar.TextColor3 = Color3.fromRGB(0, 255, 128)
 StatusBar.Font = Enum.Font.GothamSemibold
 StatusBar.TextSize = 12
-Instance.new("UICorner", StatusBar).CornerRadius = UDim.new(0, 8)
 
-local Scroll = Instance.new("ScrollingFrame", MainFrame)
-Scroll.Size = UDim2.new(1, 0, 1, -65)
-Scroll.Position = UDim2.new(0, 0, 0, 40)
-Scroll.BackgroundTransparency = 1
-Scroll.ScrollBarThickness = 6
-Scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-local UIList = Instance.new("UIListLayout", Scroll)
-UIList.Padding = UDim.new(0, 8)
-UIList.SortOrder = Enum.SortOrder.LayoutOrder
+-- ВКЛАДКИ (Tabs)
+local TabBar = Instance.new("Frame", MainFrame)
+TabBar.Size = UDim2.new(1, 0, 0, 30)
+TabBar.Position = UDim2.new(0, 0, 0, 35)
+TabBar.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+TabBar.BorderSizePixel = 0
 
-local function UpdateStatus(text) StatusBar.Text = "Статус: " .. text end
+local TabLayout = Instance.new("UIListLayout", TabBar)
+TabLayout.FillDirection = Enum.FillDirection.Horizontal
+TabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+TabLayout.SortOrder = Enum.SortOrder.LayoutOrder
 
-local function createToggle(text, def, cb)
-    local btn = Instance.new("TextButton", Scroll)
-    btn.Size = UDim2.new(0.92, 0, 0, 40)
-    btn.BackgroundColor3 = def and Color3.fromRGB(46, 139, 87) or Color3.fromRGB(45, 48, 60)
-    btn.Text = text .. (def and ": ВКЛ" or ": ВЫКЛ")
-    btn.TextColor3 = Color3.fromRGB(230, 230, 230)
+local ContentArea = Instance.new("Frame", MainFrame)
+ContentArea.Size = UDim2.new(1, 0, 1, -95)
+ContentArea.Position = UDim2.new(0, 0, 0, 65)
+ContentArea.BackgroundTransparency = 1
+
+local function CreateTabBtn(name, posX)
+    local btn = Instance.new("TextButton", TabBar)
+    btn.Size = UDim2.new(0.25, 0, 1, 0)
+    btn.Position = UDim2.new(0, posX, 0, 0)
+    btn.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    btn.Text = name
+    btn.TextColor3 = Color3.fromRGB(150, 150, 150)
     btn.Font = Enum.Font.GothamBold
-    btn.TextSize = 14
-    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+    btn.TextSize = 12
+    btn.BorderSizePixel = 1
+    btn.BorderColor3 = Color3.fromRGB(50, 50, 50)
+    return btn
+end
+
+local function CreatePage()
+    local frame = Instance.new("ScrollingFrame", ContentArea)
+    frame.Size = UDim2.new(1, 0, 1, 0)
+    frame.BackgroundTransparency = 1
+    frame.ScrollBarThickness = 6
+    frame.ScrollBarImageColor3 = Color3.fromRGB(50, 50, 50)
+    frame.CanvasSize = UDim2.new(0, 0, 0, 0)
+    frame.Visible = false
+    local layout = Instance.new("UIListLayout", frame)
+    layout.Padding = UDim.new(0, 6)
+    layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        frame.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + 10)
+    end)
+    return frame
+end
+
+local Tab1 = CreateTabBtn("Main", 0)
+local Tab2 = CreateTabBtn("Fields", 0)
+local Tab3 = CreateTabBtn("Quests", 0)
+local Tab4 = CreateTabBtn("Visuals", 0)
+
+local Page1 = CreatePage()
+local Page2 = CreatePage()
+local Page3 = CreatePage()
+local Page4 = CreatePage()
+
+local tabs = {Tab1, Tab2, Tab3, Tab4}
+local pages = {Page1, Page2, Page3, Page4}
+
+local function SwitchTab(index)
+    for i = 1, 4 do
+        if i == index then
+            tabs[i].BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+            tabs[i].TextColor3 = Color3.fromRGB(255, 255, 255)
+            pages[i].Visible = true
+        else
+            tabs[i].BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+            tabs[i].TextColor3 = Color3.fromRGB(150, 150, 150)
+            pages[i].Visible = false
+        end
+    end
+end
+
+Tab1.MouseButton1Click:Connect(function() SwitchTab(1) end)
+Tab2.MouseButton1Click:Connect(function() SwitchTab(2) end)
+Tab3.MouseButton1Click:Connect(function() SwitchTab(3) end)
+Tab4.MouseButton1Click:Connect(function() SwitchTab(4) end)
+
+SwitchTab(1) -- По умолчанию открыта первая
+
+-- ЭЛЕМЕНТЫ УПРАВЛЕНИЯ (Кнопки без закруглений)
+local function createToggle(parent, text, def, cb)
+    local btn = Instance.new("TextButton", parent)
+    btn.Size = UDim2.new(0.9, 0, 0, 36)
+    btn.BackgroundColor3 = def and Color3.fromRGB(30, 80, 40) or Color3.fromRGB(30, 30, 30)
+    btn.Text = text .. (def and ": ON" or ": OFF")
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 13
+    btn.BorderSizePixel = 1
+    btn.BorderColor3 = Color3.fromRGB(50, 50, 50)
     local st = def
     btn.MouseButton1Click:Connect(function()
         st = not st
-        btn.Text = text .. (st and ": ВКЛ" or ": ВЫКЛ")
-        btn.BackgroundColor3 = st and Color3.fromRGB(46, 139, 87) or Color3.fromRGB(45, 48, 60)
+        btn.Text = text .. (st and ": ON" or ": OFF")
+        btn.BackgroundColor3 = st and Color3.fromRGB(30, 80, 40) or Color3.fromRGB(30, 30, 30)
         cb(st)
     end)
 end
 
-local function createStepper(text, minV, maxV, step, def, cb)
-    local box = Instance.new("Frame", Scroll)
-    box.Size = UDim2.new(0.92, 0, 0, 40)
-    box.BackgroundColor3 = Color3.fromRGB(36, 39, 50)
-    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
+local function createStepper(parent, text, minV, maxV, step, def, cb)
+    local box = Instance.new("Frame", parent)
+    box.Size = UDim2.new(0.9, 0, 0, 36)
+    box.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    box.BorderSizePixel = 1
+    box.BorderColor3 = Color3.fromRGB(50, 50, 50)
+    
     local val = def
     local lbl = Instance.new("TextLabel", box)
-    lbl.Size = UDim2.new(0.65, 0, 1, 0)
+    lbl.Size = UDim2.new(0.6, 0, 1, 0)
     lbl.Position = UDim2.new(0.05, 0, 0, 0)
     lbl.BackgroundTransparency = 1
     lbl.Text = text .. ": " .. val
-    lbl.TextColor3 = Color3.new(1, 1, 1)
+    lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
     lbl.Font = Enum.Font.GothamBold
-    lbl.TextSize = 14
+    lbl.TextSize = 13
     lbl.TextXAlignment = Enum.TextXAlignment.Left
 
     local mBtn = Instance.new("TextButton", box)
-    mBtn.Size = UDim2.new(0, 35, 0, 30)
-    mBtn.Position = UDim2.new(0.7, 0, 0.12, 0)
-    mBtn.BackgroundColor3 = Color3.fromRGB(60, 64, 80)
+    mBtn.Size = UDim2.new(0, 35, 0, 28)
+    mBtn.Position = UDim2.new(0.7, 0, 0.1, 0)
+    mBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
     mBtn.Text = "-"
     mBtn.TextColor3 = Color3.new(1, 1, 1)
+    mBtn.BorderSizePixel = 1
+    mBtn.BorderColor3 = Color3.fromRGB(80, 80, 80)
     mBtn.Font = Enum.Font.GothamBold
     mBtn.TextSize = 16
 
     local pBtn = Instance.new("TextButton", box)
-    pBtn.Size = UDim2.new(0, 35, 0, 30)
-    pBtn.Position = UDim2.new(0.85, 0, 0.12, 0)
-    pBtn.BackgroundColor3 = Color3.fromRGB(60, 64, 80)
+    pBtn.Size = UDim2.new(0, 35, 0, 28)
+    pBtn.Position = UDim2.new(0.85, 0, 0.1, 0)
+    pBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
     pBtn.Text = "+"
     pBtn.TextColor3 = Color3.new(1, 1, 1)
+    pBtn.BorderSizePixel = 1
+    pBtn.BorderColor3 = Color3.fromRGB(80, 80, 80)
     pBtn.Font = Enum.Font.GothamBold
     pBtn.TextSize = 16
 
@@ -141,48 +220,79 @@ local function createStepper(text, minV, maxV, step, def, cb)
     end)
 end
 
-local function createList(title, items, default, callback)
-    local lbl = Instance.new("TextLabel", Scroll)
-    lbl.Size = UDim2.new(0.92, 0, 0, 22)
+local function createList(parent, title, items, default, callback)
+    local lbl = Instance.new("TextLabel", parent)
+    lbl.Size = UDim2.new(0.9, 0, 0, 20)
     lbl.BackgroundTransparency = 1
     lbl.Text = title
-    lbl.TextColor3 = Color3.fromRGB(200, 200, 200)
+    lbl.TextColor3 = Color3.fromRGB(150, 150, 150)
     lbl.Font = Enum.Font.GothamBold
-    lbl.TextSize = 14
+    lbl.TextSize = 12
     lbl.TextXAlignment = Enum.TextXAlignment.Left
 
-    local frame = Instance.new("ScrollingFrame", Scroll)
-    frame.Size = UDim2.new(0.92, 0, 0, 90)
-    frame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
-    frame.BorderSizePixel = 0
-    frame.ScrollBarThickness = 5
-    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 6)
+    local frame = Instance.new("ScrollingFrame", parent)
+    frame.Size = UDim2.new(0.9, 0, 0, 110)
+    frame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+    frame.BorderSizePixel = 1
+    frame.BorderColor3 = Color3.fromRGB(50, 50, 50)
+    frame.ScrollBarThickness = 4
     local list = Instance.new("UIListLayout", frame)
-    list.Padding = UDim.new(0, 4)
+    list.Padding = UDim.new(0, 2)
 
     local btns = {}
     for _, name in ipairs(items) do
         local btn = Instance.new("TextButton", frame)
-        btn.Size = UDim2.new(1, -8, 0, 28)
-        btn.BackgroundColor3 = (name == default) and Color3.fromRGB(52, 85, 138) or Color3.fromRGB(45, 48, 60)
+        btn.Size = UDim2.new(1, -4, 0, 26)
+        btn.BackgroundColor3 = (name == default) and Color3.fromRGB(50, 80, 120) or Color3.fromRGB(25, 25, 25)
         btn.Text = name
         btn.TextColor3 = Color3.new(1, 1, 1)
         btn.Font = Enum.Font.GothamSemibold
-        btn.TextSize = 13
-        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 4)
+        btn.TextSize = 12
+        btn.BorderSizePixel = 0
         
         btn.MouseButton1Click:Connect(function()
-            for _, b in pairs(btns) do b.BackgroundColor3 = Color3.fromRGB(45, 48, 60) end
-            btn.BackgroundColor3 = Color3.fromRGB(52, 85, 138)
+            for _, b in pairs(btns) do b.BackgroundColor3 = Color3.fromRGB(25, 25, 25) end
+            btn.BackgroundColor3 = Color3.fromRGB(50, 80, 120)
             callback(name)
         end)
         table.insert(btns, btn)
     end
     list:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-        frame.CanvasSize = UDim2.new(0, 0, 0, list.AbsoluteContentSize.Y + 8)
+        frame.CanvasSize = UDim2.new(0, 0, 0, list.AbsoluteContentSize.Y + 4)
     end)
 end
 
+-- ЗАПОЛНЕНИЕ ВКЛАДОК
+-- Вкладка 1 (Main)
+createToggle(Page1, "Auto Farm", false, function(v) Settings.AutoFarm = v end)
+createToggle(Page1, "Auto Dig", false, function(v) Settings.AutoDig = v end)
+createToggle(Page1, "Auto Convert", true, function(v) Settings.AutoConvert = v end)
+createToggle(Page1, "Noclip (No Walls)", false, function(v) Settings.Noclip = v end)
+createStepper(Page1, "Speed", 16, 200, 10, Settings.WalkSpeed, function(v) Settings.WalkSpeed = v end)
+
+-- Вкладка 2 (Fields)
+createList(Page2, "Select Field:", 
+    {"Sunflower Field", "Dandelion Field", "Mushroom Field", "Blue Flower Field", "Clover Field", "Bamboo Field", "Pine Tree Forest", "Strawberry Field", "Rose Field", "Cactus Field", "Pumpkin Patch", "Pineapple Patch", "Pepper Patch", "Mountain Top Field", "Coconut Field", "Spider Field"}, 
+    Settings.SelectedField, 
+    function(name)
+        Settings.SelectedField = name
+        local zones = workspace:FindFirstChild("FlowerZones")
+        if zones and zones:FindFirstChild(name) then
+            Settings.FieldCenter = zones[name].Position
+            Settings.FieldSize = zones[name].Size
+        end
+    end
+)
+
+-- Вкладка 3 (Quests)
+createToggle(Page3, "Auto Quests", false, function(v) Settings.AutoQuest = v end)
+createList(Page3, "Select NPC:", 
+    {"Mother Bear", "Black Bear", "Brown Bear", "Panda Bear", "Science Bear", "Dapper Bear", "Polar Bear", "Spirit Bear", "Robo Bear"}, 
+    Settings.TargetQuestNPC, 
+    function(name) Settings.TargetQuestNPC = name end
+)
+
+-- Вкладка 4 (Visuals)
 local particleConn
 local function applyPotatoGraphics(enable)
     Settings.PotatoMode = enable
@@ -198,15 +308,6 @@ local function applyPotatoGraphics(enable)
             end
         end
         pcall(function() UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.QualityLevel1 end)
-        pcall(function()
-            local terrain = workspace:FindFirstChildOfClass("Terrain")
-            if terrain then
-                terrain.WaterWaveSize = 0
-                terrain.WaterWaveSpeed = 0
-                terrain.WaterReflectance = 0
-                terrain.WaterTransparency = 1
-            end
-        end)
         if not particleConn then
             particleConn = workspace.DescendantAdded:Connect(function(v)
                 if Settings.PotatoMode and (v:IsA("ParticleEmitter") or v:IsA("Smoke") or v:IsA("Fire") or v:IsA("Trail")) then
@@ -222,67 +323,22 @@ local function applyPotatoGraphics(enable)
         if particleConn then particleConn:Disconnect(); particleConn = nil end
     end
 end
+createToggle(Page4, "Potato Graphics (Max FPS)", false, function(v) applyPotatoGraphics(v) end)
 
--- СБОРКА UI
-local perfLabel = Instance.new("TextLabel", Scroll)
-perfLabel.Size = UDim2.new(0.92, 0, 0, 22)
-perfLabel.BackgroundTransparency = 1
-perfLabel.Text = "Производительность:"
-perfLabel.TextColor3 = Color3.fromRGB(255, 100, 100)
-perfLabel.Font = Enum.Font.GothamBold
-perfLabel.TextSize = 14
-perfLabel.TextXAlignment = Enum.TextXAlignment.Left
-createToggle("Potato Graphics (Макс. FPS)", false, function(v) applyPotatoGraphics(v) end)
-
-local autoLabel = Instance.new("TextLabel", Scroll)
-autoLabel.Size = UDim2.new(0.92, 0, 0, 22)
-autoLabel.BackgroundTransparency = 1
-autoLabel.Text = "Автоматизация:"
-autoLabel.TextColor3 = Color3.fromRGB(255, 215, 0)
-autoLabel.Font = Enum.Font.GothamBold
-autoLabel.TextSize = 14
-autoLabel.TextXAlignment = Enum.TextXAlignment.Left
-
-createToggle("Авто-фарм", false, function(v) Settings.AutoFarm = v end)
-createToggle("Авто-копание (Dig)", false, function(v) Settings.AutoDig = v end)
-createToggle("Авто-сдача в улей", true, function(v) Settings.AutoConvert = v end)
-createToggle("Noclip (Сквозь стены)", false, function(v) Settings.Noclip = v end)
-createToggle("Собирать ВСЕ токены", true, function(v) Settings.CollectAllTokens = v end)
-createStepper("Скорость (Max 200)", 16, 200, 10, Settings.WalkSpeed, function(v) Settings.WalkSpeed = v end)
-createToggle("Авто-квесты", false, function(v) Settings.AutoQuest = v end)
-
-createList("Выбор NPC для квестов:", 
-    {"Mother Bear", "Black Bear", "Brown Bear", "Panda Bear", "Science Bear", "Dapper Bear", "Polar Bear", "Spirit Bear", "Robo Bear"}, 
-    Settings.TargetQuestNPC, 
-    function(name) Settings.TargetQuestNPC = name end
-)
-
-createList("Выбор поля:", 
-    {"Sunflower Field", "Dandelion Field", "Mushroom Field", "Blue Flower Field", "Clover Field", "Bamboo Field", "Pine Tree Forest", "Strawberry Field", "Rose Field", "Cactus Field", "Pumpkin Patch", "Pineapple Patch", "Pepper Patch", "Mountain Top Field", "Coconut Field", "Spider Field"}, 
-    Settings.SelectedField, 
-    function(name)
-        Settings.SelectedField = name
-        local zones = workspace:FindFirstChild("FlowerZones")
-        if zones and zones:FindFirstChild(name) then Settings.AnchorPos = zones[name].Position end
-    end
-)
-
-local CloseBtn = Instance.new("TextButton", Scroll)
-CloseBtn.Size = UDim2.new(0.92, 0, 0, 40)
-CloseBtn.BackgroundColor3 = Color3.fromRGB(165, 42, 42)
-CloseBtn.Text = "ОСТАНОВИТЬ И ЗАКРЫТЬ"
+-- Кнопка закрытия
+local CloseBtn = Instance.new("TextButton", MainFrame)
+CloseBtn.Size = UDim2.new(0, 60, 0, 30)
+CloseBtn.Position = UDim2.new(1, -60, 0, 0)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
+CloseBtn.Text = "X"
 CloseBtn.TextColor3 = Color3.new(1, 1, 1)
 CloseBtn.Font = Enum.Font.GothamBold
 CloseBtn.TextSize = 14
-Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
+CloseBtn.BorderSizePixel = 0
 CloseBtn.MouseButton1Click:Connect(function()
     ScriptRunning = false
     Settings.AutoFarm, Settings.AutoDig, Settings.Noclip, Settings.AutoQuest = false, false, false, false
     ScreenGui:Destroy()
-end)
-
-UIList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-    Scroll.CanvasSize = UDim2.new(0, 0, 0, UIList.AbsoluteContentSize.Y + 20)
 end)
 
 UserInputService.InputBegan:Connect(function(inp, gp)
@@ -301,7 +357,7 @@ RunService.Stepped:Connect(function()
 end)
 
 -- ============================================================
--- УМНЫЕ ФУНКЦИИ
+-- ЛОГИКА ФАРМА И ГРАНИЦ ПОЛЯ
 -- ============================================================
 local function moveToTarget(targetPos, timeout)
     local startTime = tick()
@@ -340,13 +396,24 @@ local function getHivePos()
     end
 end
 
+-- Проверка, находится ли объект внутри поля
+local function isInsideField(pos)
+    if not Settings.FieldCenter or not Settings.FieldSize then return true end
+    local halfX, halfZ = Settings.FieldSize.X / 2, Settings.FieldSize.Z / 2
+    -- Добавляем небольшой отступ (4 стада), чтобы не застрять на краю
+    local margin = 4
+    return math.abs(pos.X - Settings.FieldCenter.X) <= (halfX - margin) and
+           math.abs(pos.Z - Settings.FieldCenter.Z) <= (halfZ - margin)
+end
+
 local function getNearestToken(root)
     local col = workspace:FindFirstChild("Collectibles")
     if not col then return nil end
     local near, short = nil, math.huge
     for _, it in ipairs(col:GetChildren()) do
         if it:IsA("BasePart") and it.Transparency < 0.9 then
-            if Settings.CollectAllTokens or (Settings.AnchorPos and (it.Position - Settings.AnchorPos).Magnitude <= Settings.CollectRadius) then
+            -- Токен должен быть ВНУТРИ поля
+            if isInsideField(it.Position) then
                 local d = (it.Position - root.Position).Magnitude
                 if d < short then short, near = d, it end
             end
@@ -355,11 +422,9 @@ local function getNearestToken(root)
     return near
 end
 
--- УЛУЧШЕННЫЙ ПОИСК NPC (Ищет везде и не зависает)
 local function getQuestNPC()
-    local targetName = string.lower(Settings.TargetQuestNPC):gsub("%s+", "") -- Убираем пробелы
+    local targetName = string.lower(Settings.TargetQuestNPC):gsub("%s+", "")
     local searchFolders = {workspace:FindFirstChild("NPCs"), workspace}
-    
     for _, folder in ipairs(searchFolders) do
         if folder then
             for _, obj in ipairs(folder:GetChildren()) do
@@ -411,6 +476,14 @@ end)
 task.spawn(function()
     local ev = ReplicatedStorage:FindFirstChild("Events")
     local hCmd = ev and ev:FindFirstChild("PlayerHiveCommand")
+    
+    -- Инициализируем поле при старте
+    local zones = workspace:FindFirstChild("FlowerZones")
+    if zones and zones:FindFirstChild(Settings.SelectedField) then
+        Settings.FieldCenter = zones[Settings.SelectedField].Position
+        Settings.FieldSize = zones[Settings.SelectedField].Size
+    end
+
     while ScriptRunning do
         local ch = LocalPlayer.Character
         local hum, root = ch and ch:FindFirstChild("Humanoid"), ch and ch:FindFirstChild("HumanoidRootPart")
@@ -419,78 +492,66 @@ task.spawn(function()
         
         if hum and root and Settings.AutoFarm then
             if hum.WalkSpeed ~= Settings.WalkSpeed then hum.WalkSpeed = Settings.WalkSpeed end
-            if not Settings.AnchorPos then Settings.AnchorPos = root.Position end
-
             local actionTaken = false
 
-            -- 1. КОНВЕРТАЦИЯ С ОЖИДАНИЕМ
+            -- 1. КОНВЕРТАЦИЯ
             if Settings.AutoConvert and pol and cap and cap.Value > 0 and pol.Value >= (cap.Value * 0.98) then
                 IsConverting = true
                 local hPos = getHivePos()
                 if hPos then
-                    UpdateStatus("Бегу к улью для сдачи...")
+                    StatusBar.Text = "Status: Going to Hive..."
                     moveToTarget(hPos, 15)
-                    
                     if hCmd then pcall(function() hCmd:FireServer("ToggleHoneyMaking") end) end
-                    
-                    UpdateStatus("Сдаю мед (ждем опустошения)...")
+                    StatusBar.Text = "Status: Converting..."
                     local startWait = tick()
-                    -- Ждем, пока рюкзак не опустеет
-                    while ScriptRunning and Settings.AutoFarm and pol.Value > 0 and tick() - startWait < 20 do
-                        task.wait(0.5)
-                    end
-                    
-                    UpdateStatus("Ждем зачисления меда...")
+                    while ScriptRunning and Settings.AutoFarm and pol.Value > 0 and tick() - startWait < 20 do task.wait(0.5) end
                     local oldHoney = hon and hon.Value or 0
                     local startHoneyWait = tick()
-                    -- Ждем, пока баланс меда не увеличится
-                    while ScriptRunning and Settings.AutoFarm and hon.Value <= oldHoney and tick() - startHoneyWait < 10 do
-                        task.wait(0.5)
-                    end
-                    
-                    -- Дополнительная пауза, чтобы анимация закончилась
+                    while ScriptRunning and Settings.AutoFarm and hon.Value <= oldHoney and tick() - startHoneyWait < 10 do task.wait(0.5) end
                     task.wait(2)
                 end
                 IsConverting = false
                 actionTaken = true
             end
 
-            -- 2. АВТО-КВЕСТЫ
+            -- 2. КВЕСТЫ
             if not actionTaken and Settings.AutoQuest and (tick() - lastQuestTime > questInterval) then
                 local npc, npcPos = getQuestNPC()
                 if npc and npcPos then
-                    UpdateStatus("Иду к NPC: " .. Settings.TargetQuestNPC)
+                    StatusBar.Text = "Status: Going to NPC..."
                     if moveToTarget(npcPos, 15) then
-                        UpdateStatus("Беру квест у " .. Settings.TargetQuestNPC)
                         acceptQuestFromNPC(npc)
                         lastQuestTime = tick()
                     end
                     actionTaken = true
                 else
-                    UpdateStatus("NPC не найден! Возвращаюсь к фарму.")
-                    lastQuestTime = tick() -- Сбрасываем таймер, чтобы не искать 60 секунд
+                    lastQuestTime = tick() 
                 end
             end
 
-            -- 3. ФАРМ ТОКЕНОВ
+            -- 3. ФАРМ (Токены и случайные точки в поле)
             if not actionTaken then
                 local token = getNearestToken(root)
                 if token then
-                    UpdateStatus("Лечу к токену...")
+                    StatusBar.Text = "Status: Collecting Token..."
                     moveToTarget(token.Position, 5)
                 else
-                    if Settings.AnchorPos then
-                        local randomOffset = Vector3.new(math.random(-18, 18), 0, math.random(-18, 18))
-                        UpdateStatus("Патрулирую поле: " .. Settings.SelectedField)
-                        moveToTarget(Settings.AnchorPos + randomOffset, 4)
+                    if Settings.FieldCenter and Settings.FieldSize then
+                        -- Берем случайную точку ВНУТРИ прямоугольника поля
+                        local randX = Settings.FieldCenter.X + math.random(-(Settings.FieldSize.X/2 - 6), (Settings.FieldSize.X/2 - 6))
+                        local randZ = Settings.FieldCenter.Z + math.random(-(Settings.FieldSize.Z/2 - 6), (Settings.FieldSize.Z/2 - 6))
+                        local targetPos = Vector3.new(randX, Settings.FieldCenter.Y, randZ)
+                        
+                        StatusBar.Text = "Status: Farming " .. Settings.SelectedField
+                        moveToTarget(targetPos, 4)
                     else
-                        UpdateStatus("Ошибка: Поле не выбрано!")
+                        StatusBar.Text = "Status: Field not selected!"
                         task.wait(1)
                     end
                 end
             end
         else
-            UpdateStatus("Авто-фарм выключен")
+            StatusBar.Text = "Status: AutoFarm OFF"
             task.wait(0.5)
         end
         task.wait(0.1)
