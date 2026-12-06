@@ -1,4 +1,4 @@
--- BSS AutoFarm v11.0 (Field Walk + Outside Teleport)
+-- BSS AutoFarm v11.2 (Token Fix + Ignore Secret)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -14,8 +14,8 @@ local Settings = {
     Noclip = false, WalkSpeed = 80, SelectedField = "Sunflower Field",
     TargetQuestNPC = "Mother Bear", FieldCenter = nil, FieldSize = nil,
     MenuVisible = true, PotatoMode = false,
-    WalkTokens = true,     -- Бегать за токенами внутри поля
-    TpTokens = false       -- Телепортироваться за токенами вне поля
+    WalkTokens = true, TpTokens = false,
+    IgnoreTokenName = "" -- Строка для игнорирования токенов
 }
 local IsConverting, ScriptRunning = false, true
 local lastQuestTime = 0
@@ -32,8 +32,8 @@ ScreenGui.Name = "BSS_FarmV11"
 ScreenGui.ResetOnSpawn = false
 
 local MainFrame = Instance.new("Frame", ScreenGui)
-MainFrame.Size = UDim2.new(0, 320, 0, 480) 
-MainFrame.Position = UDim2.new(0.5, -160, 0.2, 0)
+MainFrame.Size = UDim2.new(0, 320, 0, 520) 
+MainFrame.Position = UDim2.new(0.5, -160, 0.15, 0)
 MainFrame.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
@@ -43,7 +43,7 @@ Instance.new("UIStroke", MainFrame).Color = Color3.fromRGB(50, 50, 50)
 local Title = Instance.new("TextLabel", MainFrame)
 Title.Size = UDim2.new(1, 0, 0, 35)
 Title.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-Title.Text = " BSS AutoFarm v11.0 [RightShift]"
+Title.Text = " BSS AutoFarm v11.2 [RightShift]"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
@@ -138,6 +138,39 @@ local function createToggle(parent, text, def, cb)
     end)
 end
 
+local function createTextBox(parent, text, def, cb)
+    local box = Instance.new("Frame", parent)
+    box.Size = UDim2.new(0.9, 0, 0, 36)
+    box.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    box.BorderSizePixel = 1
+    box.BorderColor3 = Color3.fromRGB(50, 50, 50)
+    
+    local lbl = Instance.new("TextLabel", box)
+    lbl.Size = UDim2.new(0.4, 0, 1, 0)
+    lbl.Position = UDim2.new(0.05, 0, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = text
+    lbl.TextColor3 = Color3.fromRGB(200, 200, 200)
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 12
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+
+    local input = Instance.new("TextBox", box)
+    input.Size = UDim2.new(0.5, 0, 0, 26)
+    input.Position = UDim2.new(0.45, 0, 0.14, 0)
+    input.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    input.TextColor3 = Color3.fromRGB(255, 255, 255)
+    input.PlaceholderText = "..."
+    input.Text = def
+    input.Font = Enum.Font.Gotham
+    input.TextSize = 12
+    input.BorderSizePixel = 1
+    input.BorderColor3 = Color3.fromRGB(80, 80, 80)
+    input.FocusLost:Connect(function()
+        cb(input.Text)
+    end)
+end
+
 local function createStepper(parent, text, minV, maxV, step, def, cb)
     local box = Instance.new("Frame", parent)
     box.Size = UDim2.new(0.9, 0, 0, 36)
@@ -219,10 +252,9 @@ createToggle(Page1, "Auto Dig", false, function(v) Settings.AutoDig = v end)
 createToggle(Page1, "Auto Convert", true, function(v) Settings.AutoConvert = v end)
 createToggle(Page1, "Noclip (No Walls)", false, function(v) Settings.Noclip = v end)
 createStepper(Page1, "Speed", 16, 200, 10, Settings.WalkSpeed, function(v) Settings.WalkSpeed = v end)
-
--- НОВЫЕ ТУМБЛЕРЫ ДЛЯ ТОКЕНОВ
-createToggle(Page1, "Walk Field Tokens (В поле)", true, function(v) Settings.WalkTokens = v end)
-createToggle(Page1, "Teleport Outside Tokens (Вне поля)", false, function(v) Settings.TpTokens = v end)
+createToggle(Page1, "Walk Field Tokens", true, function(v) Settings.WalkTokens = v end)
+createToggle(Page1, "Teleport Outside Tokens", false, function(v) Settings.TpTokens = v end)
+createTextBox(Page1, "Ignore Token Name:", Settings.IgnoreTokenName, function(txt) Settings.IgnoreTokenName = txt end)
 
 createList(Page2, "Select Field:", 
     {"Sunflower Field", "Dandelion Field", "Mushroom Field", "Blue Flower Field", "Clover Field", "Bamboo Field", "Pine Tree Forest", "Strawberry Field", "Rose Field", "Cactus Field", "Pumpkin Patch", "Pineapple Patch", "Pepper Patch", "Mountain Top Field", "Coconut Field", "Spider Field"}, 
@@ -322,15 +354,31 @@ end
 local function isInsideField(pos)
     if not Settings.FieldCenter or not Settings.FieldSize then return true end
     local halfX, halfZ = Settings.FieldSize.X / 2, Settings.FieldSize.Z / 2
-    -- Чуть увеличиваем радиус поля (на 10 стадов), чтобы токены на краю считались "в поле"
     return math.abs(pos.X - Settings.FieldCenter.X) <= (halfX + 10) and
            math.abs(pos.Z - Settings.FieldCenter.Z) <= (halfZ + 10)
 end
 
+-- НОВАЯ ФУНКЦИЯ: Проверка на секретный токен
+local function isSecretToken(token)
+    local name = string.lower(token.Name)
+    
+    -- Встроенный игнор для популярных секретных/нежелательных токенов
+    if string.find(name, "secret") or string.find(name, "mythic") or string.find(name, "gummy") or string.find(name, "star") then
+        return true
+    end
+    
+    -- Пользовательский игнор
+    local ignoreStr = string.lower(Settings.IgnoreTokenName)
+    if ignoreStr ~= "" and string.find(name, ignoreStr) then
+        return true
+    end
+    
+    return false
+end
+
 local function getTokens(root)
-    -- Очистка черного списка
     for token, time in pairs(ignoredTokens) do
-        if tick() - time > 10 or not token.Parent then ignoredTokens[token] = nil end
+        if tick() - time > 30 or not token.Parent then ignoredTokens[token] = nil end -- Увеличили игнор до 30 сек
     end
 
     local col = workspace:FindFirstChild("Collectibles")
@@ -340,7 +388,7 @@ local function getTokens(root)
     local shortIn, shortOut = math.huge, math.huge
     
     for _, it in ipairs(col:GetChildren()) do
-        if not ignoredTokens[it] then
+        if not ignoredTokens[it] and not isSecretToken(it) then -- Пропускаем секретные токены
             local pos
             if it:IsA("BasePart") then pos = it.Position
             elseif it:IsA("Model") and it.PrimaryPart then pos = it.PrimaryPart.Position end
@@ -419,7 +467,7 @@ task.spawn(function()
             local ch = LocalPlayer.Character
             local hum, root = ch and ch:FindFirstChild("Humanoid"), ch and ch:FindFirstChild("HumanoidRootPart")
             local st = LocalPlayer:FindFirstChild("CoreStats")
-            local pol, cap, hon = st and st:FindFirstChild("Pollen"), st and st:FindFirstChild("Capacity"), st and st:FindFirstChild("Honey")
+            local pol, cap = st and st:FindFirstChild("Pollen"), st and st:FindFirstChild("Capacity")
             
             if hum and root and Settings.AutoFarm then
                 if hum.WalkSpeed ~= Settings.WalkSpeed then hum.WalkSpeed = Settings.WalkSpeed end
@@ -470,11 +518,11 @@ task.spawn(function()
                     end
                 end
 
-                -- 3. Токены (Приоритет: Телепорт за пределами поля -> Пешая ходьба в поле)
+                -- 3. Токены
                 if not actionTaken then
                     local insideToken, outsideToken = getTokens(root)
                     
-                    -- ТЕЛЕПОРТ К ТОКЕНАМ ВНЕ ПОЛЯ
+                    -- ТЕЛЕПОРТ ВНЕ ПОЛЯ
                     if Settings.TpTokens and outsideToken then
                         StatusBar.Text = "Status: Teleporting to Outside Token..."
                         local pos
@@ -482,22 +530,32 @@ task.spawn(function()
                         elseif outsideToken:IsA("Model") and outsideToken.PrimaryPart then pos = outsideToken.PrimaryPart.Position end
                         
                         if pos then
-                            hum:MoveTo(root.Position) -- Останавливаем бег
-                            root.CFrame = CFrame.new(pos + Vector3.new(0, 4, 0)) -- Телепорт чуть выше токена
-                            task.wait(0.5) -- Ждем, чтобы пчелы собрали
+                            hum:MoveTo(root.Position)
+                            root.CFrame = CFrame.new(pos + Vector3.new(0, 4, 0))
+                            task.wait(0.5) 
                             actionTaken = true
                         else
                             ignoredTokens[outsideToken] = tick()
                         end
                     end
 
-                    -- ХОДЬБА К ТОКЕНАМ ВНУТРИ ПОЛЯ
+                    -- ХОДЬБА В ПОЛЕ (ИСПРАВЛЕНО ЗАВИСАНИЕ)
                     if not actionTaken and Settings.WalkTokens and insideToken then
                         StatusBar.Text = "Status: Walking to Field Token..."
                         local ok, tPos = pcall(function() return insideToken:IsA("BasePart") and insideToken.Position or insideToken.PrimaryPart.Position end)
+                        
                         if ok and tPos then
-                            if not navigateTo(tPos, insideToken, 8) then
-                                ignoredTokens[insideToken] = tick()
+                            local dist = (root.Position - tPos).Magnitude
+                            
+                            -- Если мы уже стоим на токене (ближе 6 стадов), просто ждем, пока пчелы его соберут
+                            if dist < 6 then
+                                StatusBar.Text = "Status: Waiting for bees to collect..."
+                                task.wait(0.5)
+                            else
+                                -- Иначе идем к нему
+                                if not navigateTo(tPos, insideToken, 8) then
+                                    ignoredTokens[insideToken] = tick()
+                                end
                             end
                         else
                             ignoredTokens[insideToken] = tick()
@@ -506,7 +564,7 @@ task.spawn(function()
                     end
                 end
 
-                -- 4. Патрулирование (если токенов нет)
+                -- 4. Патрулирование
                 if not actionTaken then
                     if Settings.FieldCenter and Settings.FieldSize then
                         local randX = Settings.FieldCenter.X + math.random(-(Settings.FieldSize.X/2 - 6), (Settings.FieldSize.X/2 - 6))
