@@ -1,4 +1,4 @@
--- BSS AutoFarm v5.1
+-- BSS AutoFarm v5.2
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -13,34 +13,31 @@ local ok, uiParent = pcall(function() return gethui and gethui() or CoreGui end)
 if not ok or not uiParent then uiParent = LocalPlayer:WaitForChild("PlayerGui") end
 if uiParent:FindFirstChild("BSS_FarmV5") then uiParent:FindFirstChild("BSS_FarmV5"):Destroy() end
 
-local ScreenGui = Instance.new("ScreenGui")
+local ScreenGui = Instance.new("ScreenGui", uiParent)
 ScreenGui.Name = "BSS_FarmV5"
 ScreenGui.ResetOnSpawn = false
-ScreenGui.Parent = uiParent
 
-local MainFrame = Instance.new("Frame")
+local MainFrame = Instance.new("Frame", ScreenGui)
 MainFrame.Size = UDim2.new(0, 275, 0, 355)
 MainFrame.Position = UDim2.new(0.5, -137, 0.28, 0)
 MainFrame.BackgroundColor3 = Color3.fromRGB(26, 28, 36)
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
 MainFrame.Draggable = true
-MainFrame.Parent = ScreenGui
 Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
 
-local Title = Instance.new("TextLabel")
+local Title = Instance.new("TextLabel", MainFrame)
 Title.Size = UDim2.new(1, 0, 0, 34)
 Title.BackgroundColor3 = Color3.fromRGB(36, 39, 50)
-Title.Text = "  BSS AutoFarm v5.1 [RightShift]"
+Title.Text = "  BSS AutoFarm v5.2 [RightShift]"
 Title.TextColor3 = Color3.fromRGB(255, 215, 0)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
 Title.TextXAlignment = Enum.TextXAlignment.Left
-Title.Parent = MainFrame
 Instance.new("UICorner", Title).CornerRadius = UDim.new(0, 8)
 
 local function createToggle(text, yPos, def, cb)
-    local btn = Instance.new("TextButton")
+    local btn = Instance.new("TextButton", MainFrame)
     btn.Size = UDim2.new(0.9, 0, 0, 32)
     btn.Position = UDim2.new(0.05, 0, 0, yPos)
     btn.BackgroundColor3 = def and Color3.fromRGB(46, 139, 87) or Color3.fromRGB(45, 48, 60)
@@ -48,26 +45,19 @@ local function createToggle(text, yPos, def, cb)
     btn.TextColor3 = Color3.fromRGB(230, 230, 230)
     btn.Font = Enum.Font.GothamSemibold
     btn.TextSize = 13
-    btn.Parent = MainFrame
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
     local st = def
-    btn.MouseButton1Click:Connect(function()
-        st = not st
-        btn.Text = text .. (st and ": ВКЛ" or ": ВЫКЛ")
-        btn.BackgroundColor3 = st and Color3.fromRGB(46, 139, 87) or Color3.fromRGB(45, 48, 60)
-        cb(st)
-    end)
+    btn.MouseButton1Click:Connect(function() st = not st btn.Text = text .. (st and ": ВКЛ" or ": ВЫКЛ") btn.BackgroundColor3 = st and Color3.fromRGB(46, 139, 87) or Color3.fromRGB(45, 48, 60) cb(st) end)
 end
 
 local function createStepper(text, yPos, minV, maxV, step, def, cb)
-    local box = Instance.new("Frame")
+    local box = Instance.new("Frame", MainFrame)
     box.Size = UDim2.new(0.9, 0, 0, 32)
     box.Position = UDim2.new(0.05, 0, 0, yPos)
     box.BackgroundColor3 = Color3.fromRGB(36, 39, 50)
-    box.Parent = MainFrame
     Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
     local val = def
-    local lbl = Instance.new("TextLabel")
+    local lbl = Instance.new("TextLabel", box)
     lbl.Size = UDim2.new(0.6, 0, 1, 0)
     lbl.Position = UDim2.new(0.05, 0, 0, 0)
     lbl.BackgroundTransparency = 1
@@ -76,37 +66,29 @@ local function createStepper(text, yPos, minV, maxV, step, def, cb)
     lbl.Font = Enum.Font.Gotham
     lbl.TextSize = 13
     lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.Parent = box
-    local mBtn = Instance.new("TextButton")
+    local mBtn = Instance.new("TextButton", box)
     mBtn.Size = UDim2.new(0, 28, 0, 24)
     mBtn.Position = UDim2.new(0.68, 0, 0.12, 0)
     mBtn.BackgroundColor3 = Color3.fromRGB(60, 64, 80)
     mBtn.Text = "-"
     mBtn.TextColor3 = Color3.new(1, 1, 1)
     mBtn.Font = Enum.Font.GothamBold
-    mBtn.Parent = box
-    local pBtn = Instance.new("TextButton")
+    local pBtn = Instance.new("TextButton", box)
     pBtn.Size = UDim2.new(0, 28, 0, 24)
     pBtn.Position = UDim2.new(0.83, 0, 0.12, 0)
     pBtn.BackgroundColor3 = Color3.fromRGB(60, 64, 80)
     pBtn.Text = "+"
     pBtn.TextColor3 = Color3.new(1, 1, 1)
     pBtn.Font = Enum.Font.GothamBold
-    pBtn.Parent = box
     mBtn.MouseButton1Click:Connect(function() val = math.max(minV, val - step) lbl.Text = text .. ": " .. val cb(val) end)
     pBtn.MouseButton1Click:Connect(function() val = math.min(maxV, val + step) lbl.Text = text .. ": " .. val cb(val) end)
 end
 
-createToggle("Авто-фарм поля", 42, false, function(v)
-    Settings.AutoFarm = v
-    if v and not Settings.AnchorPos and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
-        Settings.AnchorPos = LocalPlayer.Character.HumanoidRootPart.Position
-    end
-end)
+createToggle("Авто-фарм поля", 42, false, function(v) Settings.AutoFarm = v if v and not Settings.AnchorPos and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then Settings.AnchorPos = LocalPlayer.Character.HumanoidRootPart.Position end end)
 createToggle("Авто-копание (AutoDig)", 82, false, function(v) Settings.AutoDig = v end)
 createToggle("Авто-сдача в улей", 122, true, function(v) Settings.AutoConvert = v end)
 
-local AnchorBtn = Instance.new("TextButton")
+local AnchorBtn = Instance.new("TextButton", MainFrame)
 AnchorBtn.Size = UDim2.new(0.9, 0, 0, 32)
 AnchorBtn.Position = UDim2.new(0.05, 0, 0, 162)
 AnchorBtn.BackgroundColor3 = Color3.fromRGB(52, 85, 138)
@@ -114,20 +96,13 @@ AnchorBtn.Text = "Задать центр поля (Здесь)"
 AnchorBtn.TextColor3 = Color3.new(1, 1, 1)
 AnchorBtn.Font = Enum.Font.GothamSemibold
 AnchorBtn.TextSize = 13
-AnchorBtn.Parent = MainFrame
 Instance.new("UICorner", AnchorBtn).CornerRadius = UDim.new(0, 6)
-AnchorBtn.MouseButton1Click:Connect(function()
-    if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
-        Settings.AnchorPos = LocalPlayer.Character.HumanoidRootPart.Position
-        AnchorBtn.Text = "Центр поля сохранен!"
-        task.delay(1.5, function() if AnchorBtn then AnchorBtn.Text = "Задать центр поля (Здесь)" end end)
-    end
-end)
+AnchorBtn.MouseButton1Click:Connect(function() if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then Settings.AnchorPos = LocalPlayer.Character.HumanoidRootPart.Position AnchorBtn.Text = "Центр поля сохранен!" task.delay(1.5, function() if AnchorBtn then AnchorBtn.Text = "Задать центр поля (Здесь)" end end) end end)
 
 createStepper("Скорость", 202, 16, 75, 4, Settings.WalkSpeed, function(v) Settings.WalkSpeed = v end)
 createStepper("Радиус поля", 242, 20, 120, 5, Settings.CollectRadius, function(v) Settings.CollectRadius = v end)
 
-local StatusLbl = Instance.new("TextLabel")
+local StatusLbl = Instance.new("TextLabel", MainFrame)
 StatusLbl.Size = UDim2.new(0.9, 0, 0, 22)
 StatusLbl.Position = UDim2.new(0.05, 0, 0, 280)
 StatusLbl.BackgroundTransparency = 1
@@ -135,9 +110,8 @@ StatusLbl.Text = "Статус: Ожидание"
 StatusLbl.TextColor3 = Color3.fromRGB(180, 180, 180)
 StatusLbl.Font = Enum.Font.Gotham
 StatusLbl.TextSize = 12
-StatusLbl.Parent = MainFrame
 
-local CloseBtn = Instance.new("TextButton")
+local CloseBtn = Instance.new("TextButton", MainFrame)
 CloseBtn.Size = UDim2.new(0.9, 0, 0, 32)
 CloseBtn.Position = UDim2.new(0.05, 0, 0, 310)
 CloseBtn.BackgroundColor3 = Color3.fromRGB(165, 42, 42)
@@ -145,13 +119,10 @@ CloseBtn.Text = "Остановить и закрыть"
 CloseBtn.TextColor3 = Color3.new(1, 1, 1)
 CloseBtn.Font = Enum.Font.GothamBold
 CloseBtn.TextSize = 13
-CloseBtn.Parent = MainFrame
 Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
 CloseBtn.MouseButton1Click:Connect(function() ScriptRunning = false Settings.AutoFarm = false Settings.AutoDig = false ScreenGui:Destroy() end)
 
-UserInputService.InputBegan:Connect(function(inp, gp)
-    if not gp and inp.KeyCode == Enum.KeyCode.RightShift then Settings.MenuVisible = not Settings.MenuVisible MainFrame.Visible = Settings.MenuVisible end
-end)
+UserInputService.InputBegan:Connect(function(inp, gp) if not gp and inp.KeyCode == Enum.KeyCode.RightShift then Settings.MenuVisible = not Settings.MenuVisible MainFrame.Visible = Settings.MenuVisible end end)
 
 local function getHivePos()
     local hives = workspace:FindFirstChild("Honeycombs")
@@ -198,7 +169,6 @@ task.spawn(function()
         local hum, root = ch and ch:FindFirstChild("Humanoid"), ch and ch:FindFirstChild("HumanoidRootPart")
         local st = LocalPlayer:FindFirstChild("CoreStats")
         local pol, cap, hon = st and st:FindFirstChild("Pollen"), st and st:FindFirstChild("Capacity"), st and st:FindFirstChild("Honey")
-
         if hum and root and Settings.AutoFarm then
             hum.WalkSpeed = Settings.WalkSpeed
             if Settings.AutoConvert and pol and cap and cap.Value > 0 and pol.Value >= (cap.Value * 0.98) then
@@ -215,3 +185,9 @@ task.spawn(function()
                     end
                     if hon then
                         local tHon, wt = sHon + (pConv * 0.95), 0
+                        while ScriptRunning and Settings.AutoFarm and hon.Value < tHon and wt < 12 do
+                            StatusLbl.Text = "Статус: Жду зачисления меда..."
+                            task.wait(0.5)
+                            wt = wt + 0.5
+                        end
+                    end
