@@ -1,11 +1,10 @@
--- BSS AutoFarm v11.2 (Token Fix + Ignore Secret)
+-- BSS AutoFarm v12.0 (Stable Move + Auto Farm Fix)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
-local PathfindingService = game:GetService("PathfindingService")
 local Lighting = game:GetService("Lighting")
 local LocalPlayer = Players.LocalPlayer
 
@@ -15,7 +14,7 @@ local Settings = {
     TargetQuestNPC = "Mother Bear", FieldCenter = nil, FieldSize = nil,
     MenuVisible = true, PotatoMode = false,
     WalkTokens = true, TpTokens = false,
-    IgnoreTokenName = "" -- Строка для игнорирования токенов
+    IgnoreTokenName = ""
 }
 local IsConverting, ScriptRunning = false, true
 local lastQuestTime = 0
@@ -25,10 +24,10 @@ local ignoredTokens = {}
 -- ИНТЕРФЕЙС
 local ok, uiParent = pcall(function() return gethui and gethui() or CoreGui end)
 if not ok or not uiParent then uiParent = LocalPlayer:WaitForChild("PlayerGui") end
-if uiParent:FindFirstChild("BSS_FarmV11") then uiParent:FindFirstChild("BSS_FarmV11"):Destroy() end
+if uiParent:FindFirstChild("BSS_FarmV12") then uiParent:FindFirstChild("BSS_FarmV12"):Destroy() end
 
 local ScreenGui = Instance.new("ScreenGui", uiParent)
-ScreenGui.Name = "BSS_FarmV11"
+ScreenGui.Name = "BSS_FarmV12"
 ScreenGui.ResetOnSpawn = false
 
 local MainFrame = Instance.new("Frame", ScreenGui)
@@ -43,7 +42,7 @@ Instance.new("UIStroke", MainFrame).Color = Color3.fromRGB(50, 50, 50)
 local Title = Instance.new("TextLabel", MainFrame)
 Title.Size = UDim2.new(1, 0, 0, 35)
 Title.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-Title.Text = " BSS AutoFarm v11.2 [RightShift]"
+Title.Text = " BSS AutoFarm v12.0 [RightShift]"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
@@ -247,7 +246,23 @@ local function createList(parent, title, items, default, callback)
     end)
 end
 
-createToggle(Page1, "Auto Farm", false, function(v) Settings.AutoFarm = v end)
+createToggle(Page1, "Auto Farm", false, function(v) 
+    Settings.AutoFarm = v 
+    -- При включении авто-фарма, если поле не выбрано, берем текущее
+    if v and (not Settings.FieldCenter or not Settings.FieldSize) then
+        local zones = workspace:FindFirstChild("FlowerZones")
+        if zones and zones:FindFirstChild(Settings.SelectedField) then
+            Settings.FieldCenter = zones[Settings.SelectedField].Position
+            Settings.FieldSize = zones[Settings.SelectedField].Size
+        else
+            local ch = LocalPlayer.Character
+            if ch and ch:FindFirstChild("HumanoidRootPart") then
+                Settings.FieldCenter = ch.HumanoidRootPart.Position
+                Settings.FieldSize = Vector3.new(100, 0, 100)
+            end
+        end
+    end
+end)
 createToggle(Page1, "Auto Dig", false, function(v) Settings.AutoDig = v end)
 createToggle(Page1, "Auto Convert", true, function(v) Settings.AutoConvert = v end)
 createToggle(Page1, "Noclip (No Walls)", false, function(v) Settings.Noclip = v end)
@@ -337,18 +352,23 @@ RunService.Stepped:Connect(function()
 end)
 
 -- ============================================================
--- ЛОГИКА
+-- СТАБИЛЬНАЯ ЛОГИКА
 -- ============================================================
 local function getHivePos()
     local hives = workspace:FindFirstChild("Honeycombs")
-    if not hives then return nil end
-    for _, h in ipairs(hives:GetChildren()) do
-        local o = h:FindFirstChild("Owner")
-        if o and (o.Value == LocalPlayer or tostring(o.Value) == LocalPlayer.Name) then
-            if h:FindFirstChild("SpawnPos") then return h.SpawnPos.Value.Position + Vector3.new(0, 2, 0) end
-            if h.PrimaryPart then return h.PrimaryPart.Position + Vector3.new(0, 2, 5) end
+    if hives then
+        for _, h in ipairs(hives:GetChildren()) do
+            local o = h:FindFirstChild("Owner")
+            if o and (o.Value == LocalPlayer or tostring(o.Value) == LocalPlayer.Name) then
+                if h:FindFirstChild("SpawnPos") then return h.SpawnPos.Value.Position + Vector3.new(0, 2, 0) end
+                if h.PrimaryPart then return h.PrimaryPart.Position + Vector3.new(0, 2, 5) end
+            end
         end
     end
+    -- Резервный вариант (если улей не найден)
+    local sp = LocalPlayer:FindFirstChild("SpawnPos")
+    if sp and sp.Value then return sp.Value.Position + Vector3.new(0, 2, 0) end
+    return nil
 end
 
 local function isInsideField(pos)
@@ -358,27 +378,18 @@ local function isInsideField(pos)
            math.abs(pos.Z - Settings.FieldCenter.Z) <= (halfZ + 10)
 end
 
--- НОВАЯ ФУНКЦИЯ: Проверка на секретный токен
 local function isSecretToken(token)
     local name = string.lower(token.Name)
-    
-    -- Встроенный игнор для популярных секретных/нежелательных токенов
-    if string.find(name, "secret") or string.find(name, "mythic") or string.find(name, "gummy") or string.find(name, "star") then
-        return true
-    end
-    
-    -- Пользовательский игнор
     local ignoreStr = string.lower(Settings.IgnoreTokenName)
-    if ignoreStr ~= "" and string.find(name, ignoreStr) then
-        return true
-    end
-    
+    if ignoreStr ~= "" and string.find(name, ignoreStr) then return true end
+    -- Встроенный игнор (только secret/mythic, убираем gummy/star)
+    if string.find(name, "secret") or string.find(name, "mythic") then return true end
     return false
 end
 
 local function getTokens(root)
     for token, time in pairs(ignoredTokens) do
-        if tick() - time > 30 or not token.Parent then ignoredTokens[token] = nil end -- Увеличили игнор до 30 сек
+        if tick() - time > 30 or not token.Parent then ignoredTokens[token] = nil end 
     end
 
     local col = workspace:FindFirstChild("Collectibles")
@@ -388,10 +399,14 @@ local function getTokens(root)
     local shortIn, shortOut = math.huge, math.huge
     
     for _, it in ipairs(col:GetChildren()) do
-        if not ignoredTokens[it] and not isSecretToken(it) then -- Пропускаем секретные токены
+        if not ignoredTokens[it] and not isSecretToken(it) then
             local pos
-            if it:IsA("BasePart") then pos = it.Position
-            elseif it:IsA("Model") and it.PrimaryPart then pos = it.PrimaryPart.Position end
+            if it:IsA("BasePart") then 
+                pos = it.Position
+            elseif it:IsA("Model") then
+                local part = it.PrimaryPart or it:FindFirstChildWhichIsA("BasePart")
+                if part then pos = part.Position end
+            end
             
             if pos then
                 local d = (pos - root.Position).Magnitude
@@ -406,43 +421,50 @@ local function getTokens(root)
     return insideToken, outsideToken
 end
 
-local function navigateTo(targetPos, targetObj, timeout)
+-- УМНЫЙ FLY-MOVE (Без Pathfinding)
+local function moveTo(targetPos, targetObj, timeout)
     local startTime = tick()
     local ch = LocalPlayer.Character
     local hum = ch and ch:FindFirstChild("Humanoid")
     local root = ch and ch:FindFirstChild("HumanoidRootPart")
     if not hum or not root then return false end
-
-    local path = PathfindingService:CreatePath({
-        AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, WaypointSpacing = 8
-    })
-    local success = pcall(function() path:ComputeAsync(root.Position, targetPos) end)
-    if not success or path.Status ~= Enum.PathStatus.Success then return false end
-
-    local waypoints = path:GetWaypoints()
-    for i, wp in ipairs(waypoints) do
-        if not ScriptRunning or not Settings.AutoFarm or tick() - startTime > timeout then return false end
+    
+    hum:MoveTo(targetPos)
+    local lastPos = root.Position
+    local stuckTimer = tick()
+    
+    while tick() - startTime < (timeout or 10) do
+        if not ScriptRunning or not Settings.AutoFarm then return false end
+        -- Если объект-цель исчез (собрали), выходим
         if targetObj and not targetObj.Parent then return true end
-
-        hum:MoveTo(wp.Position)
-        if wp.Action == Enum.PathWaypointAction.Jump then hum.Jump = true end
-
-        local wpStart = tick()
-        while tick() - wpStart < 2 do
-            if not ScriptRunning or not Settings.AutoFarm then return false end
-            if targetObj and not targetObj.Parent then return true end
-            ch = LocalPlayer.Character
-            root = ch and ch:FindFirstChild("HumanoidRootPart")
-            if not root then return false end
-            if (root.Position - wp.Position).Magnitude < 4 then break end
-            hum:MoveTo(wp.Position)
-            task.wait(0.1)
+        
+        ch = LocalPlayer.Character
+        hum = ch and ch:FindFirstChild("Humanoid")
+        root = ch and ch:FindFirstChild("HumanoidRootPart")
+        if not hum or not root then return false end
+        
+        local dist = (root.Position - targetPos).Magnitude
+        if dist < 6 then
+            hum:MoveTo(root.Position) -- Стоп
+            return true
         end
+        
+        -- Анти-застревание
+        if (root.Position - lastPos).Magnitude > 1 then
+            lastPos = root.Position
+            stuckTimer = tick()
+        elseif tick() - stuckTimer > 1.5 then
+            hum.Jump = true
+            stuckTimer = tick()
+        end
+        
+        hum:MoveTo(targetPos)
+        task.wait(0.1)
     end
-    return true
+    return false
 end
 
--- ЦИКЛЫ
+-- ЦИКЛ АВТО-КОПАНИЯ
 task.spawn(function()
     local ev = ReplicatedStorage:FindFirstChild("Events")
     local tc = ev and ev:FindFirstChild("ToolCollect")
@@ -459,6 +481,7 @@ task.spawn(function()
     end
 end)
 
+-- ГЛАВНЫЙ ЦИКЛ (ФАРМ)
 task.spawn(function()
     while ScriptRunning do
         local success, err = pcall(function()
@@ -473,13 +496,13 @@ task.spawn(function()
                 if hum.WalkSpeed ~= Settings.WalkSpeed then hum.WalkSpeed = Settings.WalkSpeed end
                 local actionTaken = false
 
-                -- 1. Конвертация
+                -- 1. КОНВЕРТАЦИЯ
                 if Settings.AutoConvert and pol and cap and cap.Value > 0 and pol.Value >= (cap.Value * 0.98) then
                     IsConverting = true
                     local hPos = getHivePos()
                     if hPos then
                         StatusBar.Text = "Status: Going to Hive..."
-                        navigateTo(hPos, nil, 20)
+                        moveTo(hPos, nil, 20)
                         if hCmd then pcall(function() hCmd:FireServer("ToggleHoneyMaking") end) end
                         StatusBar.Text = "Status: Converting..."
                         local startWait = tick()
@@ -490,7 +513,7 @@ task.spawn(function()
                     actionTaken = true
                 end
 
-                -- 2. Квесты
+                -- 2. КВЕСТЫ
                 if not actionTaken and Settings.AutoQuest and (tick() - lastQuestTime > questInterval) then
                     local targetName = string.lower(Settings.TargetQuestNPC):gsub("%s+", "")
                     local npc, npcPos = nil, nil
@@ -504,7 +527,7 @@ task.spawn(function()
 
                     if npc and npcPos then
                         StatusBar.Text = "Status: Going to NPC..."
-                        if navigateTo(npcPos, nil, 20) then
+                        if moveTo(npcPos, nil, 20) then
                             local prompt = npc:FindFirstChildWhichIsA("ProximityPrompt", true)
                             if prompt then
                                 if fireproximityprompt then pcall(function() fireproximityprompt(prompt) end)
@@ -518,7 +541,7 @@ task.spawn(function()
                     end
                 end
 
-                -- 3. Токены
+                -- 3. ТОКЕНЫ
                 if not actionTaken then
                     local insideToken, outsideToken = getTokens(root)
                     
@@ -527,7 +550,10 @@ task.spawn(function()
                         StatusBar.Text = "Status: Teleporting to Outside Token..."
                         local pos
                         if outsideToken:IsA("BasePart") then pos = outsideToken.Position
-                        elseif outsideToken:IsA("Model") and outsideToken.PrimaryPart then pos = outsideToken.PrimaryPart.Position end
+                        elseif outsideToken:IsA("Model") then 
+                            local part = outsideToken.PrimaryPart or outsideToken:FindFirstChildWhichIsA("BasePart")
+                            if part then pos = part.Position end
+                        end
                         
                         if pos then
                             hum:MoveTo(root.Position)
@@ -539,21 +565,23 @@ task.spawn(function()
                         end
                     end
 
-                    -- ХОДЬБА В ПОЛЕ (ИСПРАВЛЕНО ЗАВИСАНИЕ)
+                    -- ХОДЬБА В ПОЛЕ
                     if not actionTaken and Settings.WalkTokens and insideToken then
                         StatusBar.Text = "Status: Walking to Field Token..."
-                        local ok, tPos = pcall(function() return insideToken:IsA("BasePart") and insideToken.Position or insideToken.PrimaryPart.Position end)
+                        local tPos
+                        if insideToken:IsA("BasePart") then tPos = insideToken.Position
+                        elseif insideToken:IsA("Model") then 
+                            local part = insideToken.PrimaryPart or insideToken:FindFirstChildWhichIsA("BasePart")
+                            if part then tPos = part.Position end
+                        end
                         
-                        if ok and tPos then
+                        if tPos then
                             local dist = (root.Position - tPos).Magnitude
-                            
-                            -- Если мы уже стоим на токене (ближе 6 стадов), просто ждем, пока пчелы его соберут
                             if dist < 6 then
-                                StatusBar.Text = "Status: Waiting for bees to collect..."
+                                StatusBar.Text = "Status: Waiting for bees..."
                                 task.wait(0.5)
                             else
-                                -- Иначе идем к нему
-                                if not navigateTo(tPos, insideToken, 8) then
+                                if not moveTo(tPos, insideToken, 8) then
                                     ignoredTokens[insideToken] = tick()
                                 end
                             end
@@ -564,14 +592,14 @@ task.spawn(function()
                     end
                 end
 
-                -- 4. Патрулирование
+                -- 4. ПАТРУЛИРОВАНИЕ
                 if not actionTaken then
                     if Settings.FieldCenter and Settings.FieldSize then
                         local randX = Settings.FieldCenter.X + math.random(-(Settings.FieldSize.X/2 - 6), (Settings.FieldSize.X/2 - 6))
                         local randZ = Settings.FieldCenter.Z + math.random(-(Settings.FieldSize.Z/2 - 6), (Settings.FieldSize.Z/2 - 6))
                         local targetPos = Vector3.new(randX, Settings.FieldCenter.Y, randZ)
                         StatusBar.Text = "Status: Farming " .. Settings.SelectedField
-                        navigateTo(targetPos, nil, 6)
+                        moveTo(targetPos, nil, 6)
                     else
                         StatusBar.Text = "Status: Field not selected!"
                         task.wait(1)
@@ -585,6 +613,7 @@ task.spawn(function()
         
         if not success then
             warn("[BSS Error] " .. tostring(err))
+            StatusBar.Text = "Error! Check F9"
             task.wait(2) 
         end
         task.wait(0.1)
