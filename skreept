@@ -1,4 +1,4 @@
--- BSS AutoFarm v10.0 (Smart Pathfinding + Anti-Stuck)
+-- BSS AutoFarm v11.0 (Field Walk + Outside Teleport)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -13,20 +13,22 @@ local Settings = {
     AutoFarm = false, AutoDig = false, AutoConvert = true, AutoQuest = false,
     Noclip = false, WalkSpeed = 80, SelectedField = "Sunflower Field",
     TargetQuestNPC = "Mother Bear", FieldCenter = nil, FieldSize = nil,
-    MenuVisible = true, PotatoMode = false
+    MenuVisible = true, PotatoMode = false,
+    WalkTokens = true,     -- Бегать за токенами внутри поля
+    TpTokens = false       -- Телепортироваться за токенами вне поля
 }
 local IsConverting, ScriptRunning = false, true
 local lastQuestTime = 0
 local questInterval = 60
-local ignoredTokens = {} -- Черный список недостижимых токенов
+local ignoredTokens = {}
 
 -- ИНТЕРФЕЙС
 local ok, uiParent = pcall(function() return gethui and gethui() or CoreGui end)
 if not ok or not uiParent then uiParent = LocalPlayer:WaitForChild("PlayerGui") end
-if uiParent:FindFirstChild("BSS_FarmV10") then uiParent:FindFirstChild("BSS_FarmV10"):Destroy() end
+if uiParent:FindFirstChild("BSS_FarmV11") then uiParent:FindFirstChild("BSS_FarmV11"):Destroy() end
 
 local ScreenGui = Instance.new("ScreenGui", uiParent)
-ScreenGui.Name = "BSS_FarmV10"
+ScreenGui.Name = "BSS_FarmV11"
 ScreenGui.ResetOnSpawn = false
 
 local MainFrame = Instance.new("Frame", ScreenGui)
@@ -41,7 +43,7 @@ Instance.new("UIStroke", MainFrame).Color = Color3.fromRGB(50, 50, 50)
 local Title = Instance.new("TextLabel", MainFrame)
 Title.Size = UDim2.new(1, 0, 0, 35)
 Title.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-Title.Text = " BSS AutoFarm v10.0 [RightShift]"
+Title.Text = " BSS AutoFarm v11.0 [RightShift]"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
@@ -218,6 +220,10 @@ createToggle(Page1, "Auto Convert", true, function(v) Settings.AutoConvert = v e
 createToggle(Page1, "Noclip (No Walls)", false, function(v) Settings.Noclip = v end)
 createStepper(Page1, "Speed", 16, 200, 10, Settings.WalkSpeed, function(v) Settings.WalkSpeed = v end)
 
+-- НОВЫЕ ТУМБЛЕРЫ ДЛЯ ТОКЕНОВ
+createToggle(Page1, "Walk Field Tokens (В поле)", true, function(v) Settings.WalkTokens = v end)
+createToggle(Page1, "Teleport Outside Tokens (Вне поля)", false, function(v) Settings.TpTokens = v end)
+
 createList(Page2, "Select Field:", 
     {"Sunflower Field", "Dandelion Field", "Mushroom Field", "Blue Flower Field", "Clover Field", "Bamboo Field", "Pine Tree Forest", "Strawberry Field", "Rose Field", "Cactus Field", "Pumpkin Patch", "Pineapple Patch", "Pepper Patch", "Mountain Top Field", "Coconut Field", "Spider Field"}, 
     Settings.SelectedField, 
@@ -299,7 +305,7 @@ RunService.Stepped:Connect(function()
 end)
 
 -- ============================================================
--- НОВАЯ УМНАЯ ЛОГИКА (PATHFINDING)
+-- ЛОГИКА
 -- ============================================================
 local function getHivePos()
     local hives = workspace:FindFirstChild("Honeycombs")
@@ -316,35 +322,42 @@ end
 local function isInsideField(pos)
     if not Settings.FieldCenter or not Settings.FieldSize then return true end
     local halfX, halfZ = Settings.FieldSize.X / 2, Settings.FieldSize.Z / 2
-    return math.abs(pos.X - Settings.FieldCenter.X) <= (halfX - 4) and
-           math.abs(pos.Z - Settings.FieldCenter.Z) <= (halfZ - 4)
+    -- Чуть увеличиваем радиус поля (на 10 стадов), чтобы токены на краю считались "в поле"
+    return math.abs(pos.X - Settings.FieldCenter.X) <= (halfX + 10) and
+           math.abs(pos.Z - Settings.FieldCenter.Z) <= (halfZ + 10)
 end
 
-local function getNearestToken(root)
+local function getTokens(root)
     -- Очистка черного списка
     for token, time in pairs(ignoredTokens) do
         if tick() - time > 10 or not token.Parent then ignoredTokens[token] = nil end
     end
 
     local col = workspace:FindFirstChild("Collectibles")
-    if not col then return nil end
-    local near, short = nil, math.huge
+    if not col then return nil, nil end
+    
+    local insideToken, outsideToken = nil, nil
+    local shortIn, shortOut = math.huge, math.huge
+    
     for _, it in ipairs(col:GetChildren()) do
         if not ignoredTokens[it] then
             local pos
             if it:IsA("BasePart") then pos = it.Position
             elseif it:IsA("Model") and it.PrimaryPart then pos = it.PrimaryPart.Position end
             
-            if pos and isInsideField(pos) then
+            if pos then
                 local d = (pos - root.Position).Magnitude
-                if d < short then short, near = d, it end
+                if isInsideField(pos) then
+                    if d < shortIn then shortIn, insideToken = d, it end
+                else
+                    if d < shortOut then shortOut, outsideToken = d, it end
+                end
             end
         end
     end
-    return near
+    return insideToken, outsideToken
 end
 
--- УМНЫЙ ОБХОД ПРЕПЯТСТВИЙ
 local function navigateTo(targetPos, targetObj, timeout)
     local startTime = tick()
     local ch = LocalPlayer.Character
@@ -353,23 +366,14 @@ local function navigateTo(targetPos, targetObj, timeout)
     if not hum or not root then return false end
 
     local path = PathfindingService:CreatePath({
-        AgentRadius = 2,
-        AgentHeight = 5,
-        AgentCanJump = true,
-        WaypointSpacing = 8
+        AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, WaypointSpacing = 8
     })
-
-    -- Пытаемся построить путь
     local success = pcall(function() path:ComputeAsync(root.Position, targetPos) end)
-    
-    -- Если пути нет (застеню/недостижимо) - возвращаем false
     if not success or path.Status ~= Enum.PathStatus.Success then return false end
 
     local waypoints = path:GetWaypoints()
     for i, wp in ipairs(waypoints) do
         if not ScriptRunning or not Settings.AutoFarm or tick() - startTime > timeout then return false end
-        
-        -- Если собираем токен и он исчез (собрали) - останавливаемся
         if targetObj and not targetObj.Parent then return true end
 
         hum:MoveTo(wp.Position)
@@ -379,13 +383,10 @@ local function navigateTo(targetPos, targetObj, timeout)
         while tick() - wpStart < 2 do
             if not ScriptRunning or not Settings.AutoFarm then return false end
             if targetObj and not targetObj.Parent then return true end
-            
             ch = LocalPlayer.Character
             root = ch and ch:FindFirstChild("HumanoidRootPart")
             if not root then return false end
-
             if (root.Position - wp.Position).Magnitude < 4 then break end
-            
             hum:MoveTo(wp.Position)
             task.wait(0.1)
         end
@@ -469,32 +470,53 @@ task.spawn(function()
                     end
                 end
 
-                -- 3. Фарм и Токены
+                -- 3. Токены (Приоритет: Телепорт за пределами поля -> Пешая ходьба в поле)
                 if not actionTaken then
-                    local token = getNearestToken(root)
-                    if token then
-                        StatusBar.Text = "Status: Collecting Token..."
-                        local ok, tPos = pcall(function() return token:IsA("BasePart") and token.Position or token.PrimaryPart.Position end)
+                    local insideToken, outsideToken = getTokens(root)
+                    
+                    -- ТЕЛЕПОРТ К ТОКЕНАМ ВНЕ ПОЛЯ
+                    if Settings.TpTokens and outsideToken then
+                        StatusBar.Text = "Status: Teleporting to Outside Token..."
+                        local pos
+                        if outsideToken:IsA("BasePart") then pos = outsideToken.Position
+                        elseif outsideToken:IsA("Model") and outsideToken.PrimaryPart then pos = outsideToken.PrimaryPart.Position end
                         
+                        if pos then
+                            hum:MoveTo(root.Position) -- Останавливаем бег
+                            root.CFrame = CFrame.new(pos + Vector3.new(0, 4, 0)) -- Телепорт чуть выше токена
+                            task.wait(0.5) -- Ждем, чтобы пчелы собрали
+                            actionTaken = true
+                        else
+                            ignoredTokens[outsideToken] = tick()
+                        end
+                    end
+
+                    -- ХОДЬБА К ТОКЕНАМ ВНУТРИ ПОЛЯ
+                    if not actionTaken and Settings.WalkTokens and insideToken then
+                        StatusBar.Text = "Status: Walking to Field Token..."
+                        local ok, tPos = pcall(function() return insideToken:IsA("BasePart") and insideToken.Position or insideToken.PrimaryPart.Position end)
                         if ok and tPos then
-                            -- Если путь к токену не найден, заносим в черный список на 10 секунд
-                            if not navigateTo(tPos, token, 8) then
-                                ignoredTokens[token] = tick()
+                            if not navigateTo(tPos, insideToken, 8) then
+                                ignoredTokens[insideToken] = tick()
                             end
                         else
-                            ignoredTokens[token] = tick()
+                            ignoredTokens[insideToken] = tick()
                         end
+                        actionTaken = true
+                    end
+                end
+
+                -- 4. Патрулирование (если токенов нет)
+                if not actionTaken then
+                    if Settings.FieldCenter and Settings.FieldSize then
+                        local randX = Settings.FieldCenter.X + math.random(-(Settings.FieldSize.X/2 - 6), (Settings.FieldSize.X/2 - 6))
+                        local randZ = Settings.FieldCenter.Z + math.random(-(Settings.FieldSize.Z/2 - 6), (Settings.FieldSize.Z/2 - 6))
+                        local targetPos = Vector3.new(randX, Settings.FieldCenter.Y, randZ)
+                        StatusBar.Text = "Status: Farming " .. Settings.SelectedField
+                        navigateTo(targetPos, nil, 6)
                     else
-                        if Settings.FieldCenter and Settings.FieldSize then
-                            local randX = Settings.FieldCenter.X + math.random(-(Settings.FieldSize.X/2 - 6), (Settings.FieldSize.X/2 - 6))
-                            local randZ = Settings.FieldCenter.Z + math.random(-(Settings.FieldSize.Z/2 - 6), (Settings.FieldSize.Z/2 - 6))
-                            local targetPos = Vector3.new(randX, Settings.FieldCenter.Y, randZ)
-                            StatusBar.Text = "Status: Farming " .. Settings.SelectedField
-                            navigateTo(targetPos, nil, 6)
-                        else
-                            StatusBar.Text = "Status: Field not selected!"
-                            task.wait(1)
-                        end
+                        StatusBar.Text = "Status: Field not selected!"
+                        task.wait(1)
                     end
                 end
             else
