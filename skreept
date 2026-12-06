@@ -1,4 +1,4 @@
--- BSS AutoFarm v6.0 (Fields + Noclip)
+-- BSS AutoFarm v7.1 (NPC Selection Menu + All Tokens + No Teleport)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -11,33 +11,29 @@ local Settings = {
     AutoFarm = false,
     AutoDig = false,
     AutoConvert = true,
-    Noclip = false,       -- Проход через стены
-    WalkSpeed = 38,
+    AutoQuest = false,
+    CollectAllTokens = true,
+    Noclip = false,
+    WalkSpeed = 80,
     CollectRadius = 55,
     SelectedField = "Sunflower Field",
+    TargetQuestNPC = "Mother Bear", -- По умолчанию
     AnchorPos = nil,
     MenuVisible = true
 }
 local IsConverting, ScriptRunning = false, true
 
-local ok, uiParent = pcall(function()
-    return gethui and gethui() or CoreGui
-end)
-if not ok or not uiParent then
-    uiParent = LocalPlayer:WaitForChild("PlayerGui")
-end
-
-if uiParent:FindFirstChild("BSS_FarmV6") then
-    uiParent:FindFirstChild("BSS_FarmV6"):Destroy()
-end
+local ok, uiParent = pcall(function() return gethui and gethui() or CoreGui end)
+if not ok or not uiParent then uiParent = LocalPlayer:WaitForChild("PlayerGui") end
+if uiParent:FindFirstChild("BSS_FarmV7") then uiParent:FindFirstChild("BSS_FarmV7"):Destroy() end
 
 local ScreenGui = Instance.new("ScreenGui", uiParent)
-ScreenGui.Name = "BSS_FarmV6"
+ScreenGui.Name = "BSS_FarmV7"
 ScreenGui.ResetOnSpawn = false
 
 local MainFrame = Instance.new("Frame", ScreenGui)
-MainFrame.Size = UDim2.new(0, 275, 0, 485) -- Увеличили высоту для меню полей
-MainFrame.Position = UDim2.new(0.5, -137, 0.25, 0)
+MainFrame.Size = UDim2.new(0, 280, 0, 600)
+MainFrame.Position = UDim2.new(0.5, -140, 0.2, 0)
 MainFrame.BackgroundColor3 = Color3.fromRGB(26, 28, 36)
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
@@ -47,17 +43,26 @@ Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
 local Title = Instance.new("TextLabel", MainFrame)
 Title.Size = UDim2.new(1, 0, 0, 34)
 Title.BackgroundColor3 = Color3.fromRGB(36, 39, 50)
-Title.Text = " BSS AutoFarm v6 [RightShift]"
+Title.Text = " BSS AutoFarm v7.1 [RightShift]"
 Title.TextColor3 = Color3.fromRGB(255, 215, 0)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
 Title.TextXAlignment = Enum.TextXAlignment.Left
 Instance.new("UICorner", Title).CornerRadius = UDim.new(0, 8)
 
-local function createToggle(text, yPos, def, cb)
-    local btn = Instance.new("TextButton", MainFrame)
+local Scroll = Instance.new("ScrollingFrame", MainFrame)
+Scroll.Size = UDim2.new(1, 0, 1, -34)
+Scroll.Position = UDim2.new(0, 0, 0, 34)
+Scroll.BackgroundTransparency = 1
+Scroll.ScrollBarThickness = 3
+Scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+local UIList = Instance.new("UIListLayout", Scroll)
+UIList.Padding = UDim.new(0, 6)
+UIList.SortOrder = Enum.SortOrder.LayoutOrder
+
+local function createToggle(text, def, cb)
+    local btn = Instance.new("TextButton", Scroll)
     btn.Size = UDim2.new(0.9, 0, 0, 32)
-    btn.Position = UDim2.new(0.05, 0, 0, yPos)
     btn.BackgroundColor3 = def and Color3.fromRGB(46, 139, 87) or Color3.fromRGB(45, 48, 60)
     btn.Text = text .. (def and ": ВКЛ" or ": ВЫКЛ")
     btn.TextColor3 = Color3.fromRGB(230, 230, 230)
@@ -73,15 +78,14 @@ local function createToggle(text, yPos, def, cb)
     end)
 end
 
-local function createStepper(text, yPos, minV, maxV, step, def, cb)
-    local box = Instance.new("Frame", MainFrame)
+local function createStepper(text, minV, maxV, step, def, cb)
+    local box = Instance.new("Frame", Scroll)
     box.Size = UDim2.new(0.9, 0, 0, 32)
-    box.Position = UDim2.new(0.05, 0, 0, yPos)
     box.BackgroundColor3 = Color3.fromRGB(36, 39, 50)
     Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
     local val = def
     local lbl = Instance.new("TextLabel", box)
-    lbl.Size = UDim2.new(0.6, 0, 1, 0)
+    lbl.Size = UDim2.new(0.65, 0, 1, 0)
     lbl.Position = UDim2.new(0.05, 0, 0, 0)
     lbl.BackgroundTransparency = 1
     lbl.Text = text .. ": " .. val
@@ -92,7 +96,7 @@ local function createStepper(text, yPos, minV, maxV, step, def, cb)
 
     local mBtn = Instance.new("TextButton", box)
     mBtn.Size = UDim2.new(0, 28, 0, 24)
-    mBtn.Position = UDim2.new(0.68, 0, 0.12, 0)
+    mBtn.Position = UDim2.new(0.7, 0, 0.12, 0)
     mBtn.BackgroundColor3 = Color3.fromRGB(60, 64, 80)
     mBtn.Text = "-"
     mBtn.TextColor3 = Color3.new(1, 1, 1)
@@ -100,7 +104,7 @@ local function createStepper(text, yPos, minV, maxV, step, def, cb)
 
     local pBtn = Instance.new("TextButton", box)
     pBtn.Size = UDim2.new(0, 28, 0, 24)
-    pBtn.Position = UDim2.new(0.83, 0, 0.12, 0)
+    pBtn.Position = UDim2.new(0.85, 0, 0.12, 0)
     pBtn.BackgroundColor3 = Color3.fromRGB(60, 64, 80)
     pBtn.Text = "+"
     pBtn.TextColor3 = Color3.new(1, 1, 1)
@@ -118,57 +122,89 @@ local function createStepper(text, yPos, minV, maxV, step, def, cb)
     end)
 end
 
--- Тумблеры
-createToggle("Авто-фарм поля", 42, false, function(v)
-    Settings.AutoFarm = v
-end)
+-- Основные тумблеры
+createToggle("Авто-фарм", false, function(v) Settings.AutoFarm = v end)
+createToggle("Авто-копание (Dig)", false, function(v) Settings.AutoDig = v end)
+createToggle("Авто-сдача в улей", true, function(v) Settings.AutoConvert = v end)
+createToggle("Noclip (Сквозь стены)", false, function(v) Settings.Noclip = v end)
+createToggle("Собирать ВСЕ токены", true, function(v) Settings.CollectAllTokens = v end)
 
-createToggle("Авто-копание (AutoDig)", 82, false, function(v)
-    Settings.AutoDig = v
-end)
+-- ============================================================
+-- ВЫБОР NPC ДЛЯ КВЕСТОВ (СПИСОК)
+-- ============================================================
+local questLabel = Instance.new("TextLabel", Scroll)
+questLabel.Size = UDim2.new(0.9, 0, 0, 20)
+questLabel.BackgroundTransparency = 1
+questLabel.Text = "Выбор NPC для квестов:"
+questLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+questLabel.Font = Enum.Font.GothamBold
+questLabel.TextSize = 13
 
-createToggle("Авто-сдача в улей", 122, true, function(v)
-    Settings.AutoConvert = v
-end)
+createToggle("Авто-квесты", false, function(v) Settings.AutoQuest = v end)
 
-createToggle("Noclip (Сквозь стены)", 162, false, function(v)
-    Settings.Noclip = v
-end)
+local QuestScroll = Instance.new("ScrollingFrame", Scroll)
+QuestScroll.Size = UDim2.new(0.9, 0, 0, 80)
+QuestScroll.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
+QuestScroll.BorderSizePixel = 0
+QuestScroll.ScrollBarThickness = 3
+Instance.new("UICorner", QuestScroll).CornerRadius = UDim.new(0, 6)
+local QuestList = Instance.new("UIListLayout", QuestScroll)
+QuestList.Padding = UDim.new(0, 2)
 
--- ВЫБОР ПОЛЯ (Прокручиваемый список)
-local FieldLabel = Instance.new("TextLabel", MainFrame)
-FieldLabel.Size = UDim2.new(0.9, 0, 0, 20)
-FieldLabel.Position = UDim2.new(0.05, 0, 0, 204)
-FieldLabel.BackgroundTransparency = 1
-FieldLabel.Text = "Выберите поле:"
-FieldLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
-FieldLabel.Font = Enum.Font.GothamSemibold
-FieldLabel.TextSize = 13
-FieldLabel.TextXAlignment = Enum.TextXAlignment.Left
-
-local ScrollFrame = Instance.new("ScrollingFrame", MainFrame)
-ScrollFrame.Size = UDim2.new(0.9, 0, 0, 90)
-ScrollFrame.Position = UDim2.new(0.05, 0, 0, 226)
-ScrollFrame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
-ScrollFrame.BorderSizePixel = 0
-ScrollFrame.ScrollBarThickness = 4
-ScrollFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
-Instance.new("UICorner", ScrollFrame).CornerRadius = UDim.new(0, 6)
-
-local UIListLayout = Instance.new("UIListLayout", ScrollFrame)
-UIListLayout.Padding = UDim.new(0, 2)
-
-local fieldNames = {
-    "Sunflower Field", "Dandelion Field", "Mushroom Field", "Blue Flower Field",
-    "Clover Field", "Bamboo Field", "Pine Tree Forest", "Strawberry Field",
-    "Rose Field", "Cactus Field", "Pumpkin Patch", "Pineapple Patch",
-    "Pepper Patch", "Mountain Top Field", "Coconut Field", "Spider Field"
+-- Список квестовых NPC в BSS
+local questNPCs = {
+    "Mother Bear", "Black Bear", "Brown Bear", "Panda Bear", 
+    "Science Bear", "Dapper Bear", "Polar Bear", "Spirit Bear", "Robo Bear"
 }
+local questButtons = {}
 
+for _, npcName in ipairs(questNPCs) do
+    local btn = Instance.new("TextButton", QuestScroll)
+    btn.Size = UDim2.new(1, -4, 0, 24)
+    btn.BackgroundColor3 = (npcName == Settings.TargetQuestNPC) and Color3.fromRGB(52, 85, 138) or Color3.fromRGB(45, 48, 60)
+    btn.Text = npcName
+    btn.TextColor3 = Color3.new(1, 1, 1)
+    btn.Font = Enum.Font.Gotham
+    btn.TextSize = 12
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 4)
+    
+    btn.MouseButton1Click:Connect(function()
+        Settings.TargetQuestNPC = npcName
+        for _, b in pairs(questButtons) do b.BackgroundColor3 = Color3.fromRGB(45, 48, 60) end
+        btn.BackgroundColor3 = Color3.fromRGB(52, 85, 138)
+    end)
+    table.insert(questButtons, btn)
+end
+QuestList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    QuestScroll.CanvasSize = UDim2.new(0, 0, 0, QuestList.AbsoluteContentSize.Y + 4)
+end)
+
+-- ============================================================
+-- ВЫБОР ПОЛЯ (СПИСОК)
+-- ============================================================
+local fieldLabel = Instance.new("TextLabel", Scroll)
+fieldLabel.Size = UDim2.new(0.9, 0, 0, 20)
+fieldLabel.BackgroundTransparency = 1
+fieldLabel.Text = "Выбор поля:"
+fieldLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+fieldLabel.Font = Enum.Font.GothamBold
+fieldLabel.TextSize = 13
+
+local FieldScroll = Instance.new("ScrollingFrame", Scroll)
+FieldScroll.Size = UDim2.new(0.9, 0, 0, 80)
+FieldScroll.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
+FieldScroll.BorderSizePixel = 0
+FieldScroll.ScrollBarThickness = 3
+Instance.new("UICorner", FieldScroll).CornerRadius = UDim.new(0, 6)
+local FieldList = Instance.new("UIListLayout", FieldScroll)
+FieldList.Padding = UDim.new(0, 2)
+
+local fieldNames = {"Sunflower Field", "Dandelion Field", "Mushroom Field", "Blue Flower Field", "Clover Field", "Bamboo Field", "Pine Tree Forest", "Strawberry Field", "Rose Field", "Cactus Field", "Pumpkin Patch", "Pineapple Patch", "Pepper Patch", "Mountain Top Field", "Coconut Field", "Spider Field"}
 local fieldButtons = {}
+
 for _, fName in ipairs(fieldNames) do
-    local btn = Instance.new("TextButton", ScrollFrame)
-    btn.Size = UDim2.new(1, -4, 0, 26)
+    local btn = Instance.new("TextButton", FieldScroll)
+    btn.Size = UDim2.new(1, -4, 0, 24)
     btn.BackgroundColor3 = (fName == Settings.SelectedField) and Color3.fromRGB(52, 85, 138) or Color3.fromRGB(45, 48, 60)
     btn.Text = fName
     btn.TextColor3 = Color3.new(1, 1, 1)
@@ -178,56 +214,37 @@ for _, fName in ipairs(fieldNames) do
     
     btn.MouseButton1Click:Connect(function()
         Settings.SelectedField = fName
-        -- Обновляем цвета кнопок
-        for _, b in pairs(fieldButtons) do
-            b.BackgroundColor3 = Color3.fromRGB(45, 48, 60)
-        end
+        for _, b in pairs(fieldButtons) do b.BackgroundColor3 = Color3.fromRGB(45, 48, 60) end
         btn.BackgroundColor3 = Color3.fromRGB(52, 85, 138)
-        
-        -- Ищем позицию поля в игре
         local zones = workspace:FindFirstChild("FlowerZones")
-        if zones and zones:FindFirstChild(fName) then
-            Settings.AnchorPos = zones[fName].Position
-        else
-            Settings.AnchorPos = nil
-        end
+        if zones and zones:FindFirstChild(fName) then Settings.AnchorPos = zones[fName].Position end
     end)
     table.insert(fieldButtons, btn)
 end
-UIListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-    ScrollFrame.CanvasSize = UDim2.new(0, 0, 0, UIListLayout.AbsoluteContentSize.Y + 4)
+FieldList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    FieldScroll.CanvasSize = UDim2.new(0, 0, 0, FieldList.AbsoluteContentSize.Y + 4)
 end)
 
--- Степперы
-createStepper("Скорость", 324, 16, 75, 4, Settings.WalkSpeed, function(v) Settings.WalkSpeed = v end)
-createStepper("Радиус", 364, 20, 120, 5, Settings.CollectRadius, function(v) Settings.CollectRadius = v end)
+-- Настройки скорости
+createStepper("Скорость (Max 200)", 16, 200, 10, Settings.WalkSpeed, function(v) Settings.WalkSpeed = v end)
 
--- Статус и кнопка закрытия
-local StatusLbl = Instance.new("TextLabel", MainFrame)
-StatusLbl.Size = UDim2.new(0.9, 0, 0, 22)
-StatusLbl.Position = UDim2.new(0.05, 0, 0, 402)
-StatusLbl.BackgroundTransparency = 1
-StatusLbl.Text = "Статус: Ожидание"
-StatusLbl.TextColor3 = Color3.fromRGB(180, 180, 180)
-StatusLbl.Font = Enum.Font.Gotham
-StatusLbl.TextSize = 12
-
-local CloseBtn = Instance.new("TextButton", MainFrame)
+-- Кнопка стоп
+local CloseBtn = Instance.new("TextButton", Scroll)
 CloseBtn.Size = UDim2.new(0.9, 0, 0, 32)
-CloseBtn.Position = UDim2.new(0.05, 0, 0, 435)
 CloseBtn.BackgroundColor3 = Color3.fromRGB(165, 42, 42)
 CloseBtn.Text = "Остановить и закрыть"
 CloseBtn.TextColor3 = Color3.new(1, 1, 1)
 CloseBtn.Font = Enum.Font.GothamBold
 CloseBtn.TextSize = 13
 Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
-
 CloseBtn.MouseButton1Click:Connect(function()
     ScriptRunning = false
-    Settings.AutoFarm = false
-    Settings.AutoDig = false
-    Settings.Noclip = false
+    Settings.AutoFarm, Settings.AutoDig, Settings.Noclip, Settings.AutoQuest = false, false, false, false
     ScreenGui:Destroy()
+end)
+
+UIList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    Scroll.CanvasSize = UDim2.new(0, 0, 0, UIList.AbsoluteContentSize.Y + 10)
 end)
 
 UserInputService.InputBegan:Connect(function(inp, gp)
@@ -238,20 +255,18 @@ UserInputService.InputBegan:Connect(function(inp, gp)
 end)
 
 -- ============================================================
--- ЛОГИКА NOCLIP (Сквозь стены)
+-- NOCLIP
 -- ============================================================
 RunService.Stepped:Connect(function()
     if Settings.Noclip and LocalPlayer.Character then
         for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
-            if part:IsA("BasePart") and part.CanCollide then
-                part.CanCollide = false
-            end
+            if part:IsA("BasePart") and part.CanCollide then part.CanCollide = false end
         end
     end
 end)
 
 -- ============================================================
--- ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ФАРМА
+-- ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
 -- ============================================================
 local function getHivePos()
     local hives = workspace:FindFirstChild("Honeycombs")
@@ -259,32 +274,55 @@ local function getHivePos()
     for _, h in ipairs(hives:GetChildren()) do
         local o = h:FindFirstChild("Owner")
         if o and (o.Value == LocalPlayer or tostring(o.Value) == LocalPlayer.Name) then
-            if h:FindFirstChild("SpawnPos") then
-                return h.SpawnPos.Value.Position + Vector3.new(0, 2, 0)
-            end
-            if h.PrimaryPart then
-                return h.PrimaryPart.Position + Vector3.new(0, 2, 5)
-            end
+            if h:FindFirstChild("SpawnPos") then return h.SpawnPos.Value.Position + Vector3.new(0, 2, 0) end
+            if h.PrimaryPart then return h.PrimaryPart.Position + Vector3.new(0, 2, 5) end
         end
     end
 end
 
 local function getNearestToken(root)
     local col = workspace:FindFirstChild("Collectibles")
-    if not col or not Settings.AnchorPos then return nil end
+    if not col then return nil end
     local near, short = nil, math.huge
     for _, it in ipairs(col:GetChildren()) do
-        if it:IsA("BasePart") and it.Transparency < 0.7 and (it.Position - Settings.AnchorPos).Magnitude <= Settings.CollectRadius then
-            local d = (it.Position - root.Position).Magnitude
-            if d < short then
-                short, near = d, it
+        if it:IsA("BasePart") and it.Transparency < 0.7 then
+            if Settings.CollectAllTokens or (Settings.AnchorPos and (it.Position - Settings.AnchorPos).Magnitude <= Settings.CollectRadius) then
+                local d = (it.Position - root.Position).Magnitude
+                if d < short then short, near = d, it end
             end
         end
     end
     return near
 end
 
+local function getQuestNPC()
+    local npcs = workspace:FindFirstChild("NPCs")
+    if not npcs then return nil end
+    local targetName = string.lower(Settings.TargetQuestNPC)
+    for _, npc in ipairs(npcs:GetChildren()) do
+        if string.find(string.lower(npc.Name), targetName) then
+            local hrp = npc:FindFirstChild("HumanoidRootPart")
+            if hrp then return npc, hrp.Position end
+        end
+    end
+    return nil
+end
+
+local function acceptQuestFromNPC(npc)
+    local prompt = npc:FindFirstChildWhichIsA("ProximityPrompt", true)
+    if prompt then
+        pcall(function()
+            prompt:InputHoldBegin()
+            task.wait(prompt.HoldDuration + 0.1)
+            prompt:InputHoldEnd()
+        end)
+        task.wait(1.5)
+    end
+end
+
+-- ============================================================
 -- ЦИКЛ АВТО-КОПАНИЯ
+-- ============================================================
 task.spawn(function()
     local ev = ReplicatedStorage:FindFirstChild("Events")
     local tc = ev and ev:FindFirstChild("ToolCollect")
@@ -295,15 +333,15 @@ task.spawn(function()
                 task.wait(0.05)
                 VirtualInputManager:SendMouseButtonEvent(400, 400, 0, false, game, 1)
             end)
-            if tc then
-                pcall(function() tc:FireServer() end)
-            end
+            if tc then pcall(function() tc:FireServer() end) end
         end
         task.wait(0.15)
     end
 end)
 
--- ЦИКЛ АВТО-ФАРМА И СДАЧИ
+-- ============================================================
+-- ГЛАВНЫЙ ЦИКЛ
+-- ============================================================
 task.spawn(function()
     local ev = ReplicatedStorage:FindFirstChild("Events")
     local hCmd = ev and ev:FindFirstChild("PlayerHiveCommand")
@@ -311,59 +349,63 @@ task.spawn(function()
         local ch = LocalPlayer.Character
         local hum, root = ch and ch:FindFirstChild("Humanoid"), ch and ch:FindFirstChild("HumanoidRootPart")
         local st = LocalPlayer:FindFirstChild("CoreStats")
-        local pol, cap, hon = st and st:FindFirstChild("Pollen"), st and st:FindFirstChild("Capacity"), st and st:FindFirstChild("Honey")
+        local pol, cap = st and st:FindFirstChild("Pollen"), st and st:FindFirstChild("Capacity")
         
-        if hum and root and Settings.AutoFarm then
-            hum.WalkSpeed = Settings.WalkSpeed
+        if hum and root then
+            if hum.WalkSpeed ~= Settings.WalkSpeed then hum.WalkSpeed = Settings.WalkSpeed end
             
-            -- Логика сдачи меда
-            if Settings.AutoConvert and pol and cap and cap.Value > 0 and pol.Value >= (cap.Value * 0.98) then
-                IsConverting = true
-                local sHon, pConv, hPos = (hon and hon.Value or 0), pol.Value, getHivePos()
-                if hPos then
-                    root.CFrame = CFrame.new(hPos)
-                    task.wait(0.8)
-                    if hCmd then pcall(function() hCmd:FireServer("ToggleHoneyMaking") end) end
-                    while ScriptRunning and Settings.AutoFarm and pol.Value > 0 do
-                        StatusLbl.Text = "Статус: Сдача меда..."
-                        if (root.Position - hPos).Magnitude > 10 then
-                            root.CFrame = CFrame.new(hPos)
-                            if hCmd then pcall(function() hCmd:FireServer("ToggleHoneyMaking") end) end
+            if Settings.AutoFarm then
+                -- 1. СБРОС МЕДА
+                if Settings.AutoConvert and pol and cap and cap.Value > 0 and pol.Value >= (cap.Value * 0.98) then
+                    IsConverting = true
+                    local hPos = getHivePos()
+                    if hPos then
+                        hum:MoveTo(hPos)
+                        while ScriptRunning and Settings.AutoFarm and (root.Position - hPos).Magnitude > 10 do
+                            hum:MoveTo(hPos)
+                            task.wait(0.2)
                         end
-                        task.wait(0.5)
-                    end
-                    if hon then
-                        local tHon, wt = sHon + (pConv * 0.95), 0
-                        while ScriptRunning and Settings.AutoFarm and hon.Value < tHon and wt < 12 do
-                            StatusLbl.Text = "Статус: Жду зачисления..."
+                        if hCmd then pcall(function() hCmd:FireServer("ToggleHoneyMaking") end) end
+                        while ScriptRunning and Settings.AutoFarm and pol.Value > 0 do
                             task.wait(0.5)
-                            wt = wt + 0.5
+                        end
+                    end
+                    IsConverting = false
+                
+                -- 2. АВТО-КВЕСТЫ
+                elseif Settings.AutoQuest then
+                    local npc, npcPos = getQuestNPC()
+                    if npc and npcPos then
+                        hum:MoveTo(npcPos)
+                        while ScriptRunning and Settings.AutoQuest and (root.Position - npcPos).Magnitude > 10 do
+                            hum:MoveTo(npcPos)
+                            task.wait(0.2)
+                        end
+                        if (root.Position - npcPos).Magnitude <= 10 then
+                            acceptQuestFromNPC(npc)
+                        end
+                    else
+                        task.wait(1)
+                    end
+                
+                -- 3. ФАРМ И ТОКЕНЫ
+                else
+                    local token = getNearestToken(root)
+                    if token then
+                        hum:MoveTo(token.Position)
+                        task.wait(0.1)
+                    else
+                        if Settings.AnchorPos then
+                            local randomOffset = Vector3.new(math.random(-18, 18), 0, math.random(-18, 18))
+                            hum:MoveTo(Settings.AnchorPos + randomOffset)
+                            task.wait(0.5)
+                        else
+                            task.wait(0.5)
                         end
                     end
                 end
-                IsConverting = false
             end
-            
-            -- Логика движения по полю
-            if Settings.AnchorPos then
-                local token = getNearestToken(root)
-                if token then
-                    hum:MoveTo(token.Position)
-                    StatusLbl.Text = "Статус: Сбор токенов"
-                    task.wait(0.15)
-                else
-                    -- Если токенов нет, бегаем вокруг центра поля
-                    local randomOffset = Vector3.new(math.random(-18, 18), 0, math.random(-18, 18))
-                    hum:MoveTo(Settings.AnchorPos + randomOffset)
-                    StatusLbl.Text = "Статус: Патрулирование"
-                    task.wait(0.8)
-                end
-            else
-                StatusLbl.Text = "Ошибка: Поле не выбрано!"
-                task.wait(1)
-            end
-        else
-            task.wait(0.5)
         end
+        task.wait(0.1)
     end
 end)
