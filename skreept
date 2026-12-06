@@ -1,10 +1,11 @@
--- BSS AutoFarm v9.5 (Bug Fix + Ultra Potato)
+-- BSS AutoFarm v10.0 (Smart Pathfinding + Anti-Stuck)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
+local PathfindingService = game:GetService("PathfindingService")
 local Lighting = game:GetService("Lighting")
 local LocalPlayer = Players.LocalPlayer
 
@@ -17,14 +18,15 @@ local Settings = {
 local IsConverting, ScriptRunning = false, true
 local lastQuestTime = 0
 local questInterval = 60
+local ignoredTokens = {} -- Черный список недостижимых токенов
 
--- ИНТЕРФЕЙС (Черный, прямоугольный)
+-- ИНТЕРФЕЙС
 local ok, uiParent = pcall(function() return gethui and gethui() or CoreGui end)
 if not ok or not uiParent then uiParent = LocalPlayer:WaitForChild("PlayerGui") end
-if uiParent:FindFirstChild("BSS_FarmV9") then uiParent:FindFirstChild("BSS_FarmV9"):Destroy() end
+if uiParent:FindFirstChild("BSS_FarmV10") then uiParent:FindFirstChild("BSS_FarmV10"):Destroy() end
 
 local ScreenGui = Instance.new("ScreenGui", uiParent)
-ScreenGui.Name = "BSS_FarmV9"
+ScreenGui.Name = "BSS_FarmV10"
 ScreenGui.ResetOnSpawn = false
 
 local MainFrame = Instance.new("Frame", ScreenGui)
@@ -39,7 +41,7 @@ Instance.new("UIStroke", MainFrame).Color = Color3.fromRGB(50, 50, 50)
 local Title = Instance.new("TextLabel", MainFrame)
 Title.Size = UDim2.new(1, 0, 0, 35)
 Title.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-Title.Text = " BSS AutoFarm v9.5 [RightShift]"
+Title.Text = " BSS AutoFarm v10.0 [RightShift]"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
@@ -115,7 +117,6 @@ Tab3.MouseButton1Click:Connect(function() SwitchTab(3) end)
 Tab4.MouseButton1Click:Connect(function() SwitchTab(4) end)
 SwitchTab(1)
 
--- ЭЛЕМЕНТЫ
 local function createToggle(parent, text, def, cb)
     local btn = Instance.new("TextButton", parent)
     btn.Size = UDim2.new(0.9, 0, 0, 36)
@@ -151,7 +152,6 @@ local function createStepper(parent, text, minV, maxV, step, def, cb)
     lbl.Font = Enum.Font.GothamBold
     lbl.TextSize = 13
     lbl.TextXAlignment = Enum.TextXAlignment.Left
-
     local mBtn = Instance.new("TextButton", box)
     mBtn.Size = UDim2.new(0, 35, 0, 28)
     mBtn.Position = UDim2.new(0.7, 0, 0.1, 0)
@@ -160,7 +160,6 @@ local function createStepper(parent, text, minV, maxV, step, def, cb)
     mBtn.TextColor3 = Color3.new(1, 1, 1)
     mBtn.Font = Enum.Font.GothamBold
     mBtn.TextSize = 16
-
     local pBtn = Instance.new("TextButton", box)
     pBtn.Size = UDim2.new(0, 35, 0, 28)
     pBtn.Position = UDim2.new(0.85, 0, 0.1, 0)
@@ -169,17 +168,8 @@ local function createStepper(parent, text, minV, maxV, step, def, cb)
     pBtn.TextColor3 = Color3.new(1, 1, 1)
     pBtn.Font = Enum.Font.GothamBold
     pBtn.TextSize = 16
-
-    mBtn.MouseButton1Click:Connect(function()
-        val = math.max(minV, val - step)
-        lbl.Text = text .. ": " .. val
-        cb(val)
-    end)
-    pBtn.MouseButton1Click:Connect(function()
-        val = math.min(maxV, val + step)
-        lbl.Text = text .. ": " .. val
-        cb(val)
-    end)
+    mBtn.MouseButton1Click:Connect(function() val = math.max(minV, val - step); lbl.Text = text .. ": " .. val; cb(val) end)
+    pBtn.MouseButton1Click:Connect(function() val = math.min(maxV, val + step); lbl.Text = text .. ": " .. val; cb(val) end)
 end
 
 local function createList(parent, title, items, default, callback)
@@ -200,7 +190,6 @@ local function createList(parent, title, items, default, callback)
     frame.ScrollBarThickness = 4
     local list = Instance.new("UIListLayout", frame)
     list.Padding = UDim.new(0, 2)
-
     local btns = {}
     for _, name in ipairs(items) do
         local btn = Instance.new("TextButton", frame)
@@ -223,7 +212,6 @@ local function createList(parent, title, items, default, callback)
     end)
 end
 
--- ЗАПОЛНЕНИЕ
 createToggle(Page1, "Auto Farm", false, function(v) Settings.AutoFarm = v end)
 createToggle(Page1, "Auto Dig", false, function(v) Settings.AutoDig = v end)
 createToggle(Page1, "Auto Convert", true, function(v) Settings.AutoConvert = v end)
@@ -250,7 +238,6 @@ createList(Page3, "Select NPC:",
     function(name) Settings.TargetQuestNPC = name end
 )
 
--- ГРАФИКА
 local particleConn
 local function applyUltraPotato(enable)
     Settings.PotatoMode = enable
@@ -261,22 +248,15 @@ local function applyUltraPotato(enable)
         Lighting.EnvironmentDiffuseScale = 0
         Lighting.EnvironmentSpecularScale = 0
         pcall(function() UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.QualityLevel1 end)
-        
         for _, v in pairs(workspace:GetDescendants()) do
-            if v:IsA("ParticleEmitter") or v:IsA("Smoke") or v:IsA("Fire") or v:IsA("Sparkles") or v:IsA("Trail") or v:IsA("Beam") then
-                v.Enabled = false
-            elseif v:IsA("Decal") or v:IsA("Texture") then
-                v.Transparency = 1 -- Убиваем текстуры (заборы, картинки)
-            elseif v:IsA("BasePart") then
-                v.Material = Enum.Material.SmoothPlastic -- Самый легкий материал
-                v.CastShadow = false
-            end
+            if v:IsA("ParticleEmitter") or v:IsA("Smoke") or v:IsA("Fire") or v:IsA("Sparkles") or v:IsA("Trail") or v:IsA("Beam") then v.Enabled = false
+            elseif v:IsA("Decal") or v:IsA("Texture") then v.Transparency = 1
+            elseif v:IsA("BasePart") then v.Material = Enum.Material.SmoothPlastic; v.CastShadow = false end
         end
         for _, v in pairs(Lighting:GetChildren()) do
             if v:IsA("PostEffect") then v.Enabled = false end
-            if v:IsA("Sky") then v.Parent = nil end -- Удаляем небо
+            if v:IsA("Sky") then v.Parent = nil end
         end
-        
         if not particleConn then
             particleConn = workspace.DescendantAdded:Connect(function(v)
                 if Settings.PotatoMode then
@@ -288,7 +268,7 @@ local function applyUltraPotato(enable)
         end
     end
 end
-createToggle(Page4, "POTATO GRAPHICS (FPS)", false, function(v) applyUltraPotato(v) end)
+createToggle(Page4, "ULTRA POTATO GRAPHICS", false, function(v) applyUltraPotato(v) end)
 
 local CloseBtn = Instance.new("TextButton", MainFrame)
 CloseBtn.Size = UDim2.new(0, 60, 0, 30)
@@ -300,14 +280,13 @@ CloseBtn.Font = Enum.Font.GothamBold
 CloseBtn.BorderSizePixel = 0
 CloseBtn.MouseButton1Click:Connect(function()
     ScriptRunning = false
-    Settings.AutoFarm, Settings.AutoDig, Settings.Noclip, Settings.AutoQuest = false, false, false, false
+    Settings.AutoFarm = false
     ScreenGui:Destroy()
 end)
 
 UserInputService.InputBegan:Connect(function(inp, gp)
     if not gp and inp.KeyCode == Enum.KeyCode.RightShift then
-        Settings.MenuVisible = not Settings.MenuVisible
-        MainFrame.Visible = Settings.MenuVisible
+        MainFrame.Visible = not MainFrame.Visible
     end
 end)
 
@@ -320,59 +299,8 @@ RunService.Stepped:Connect(function()
 end)
 
 -- ============================================================
--- ЛОГИКА (ИСПРАВЛЕНА)
+-- НОВАЯ УМНАЯ ЛОГИКА (PATHFINDING)
 -- ============================================================
-local function moveToTarget(targetPos, timeout)
-    local startTime = tick()
-    local ch = LocalPlayer.Character
-    local hum, root = ch and ch:FindFirstChild("Humanoid"), ch and ch:FindFirstChild("HumanoidRootPart")
-    if not hum or not root then return false end
-    
-    hum:MoveTo(targetPos)
-    while tick() - startTime < (timeout or 10) do
-        if not ScriptRunning or not Settings.AutoFarm then return false end
-        ch = LocalPlayer.Character
-        if not ch then return false end
-        hum = ch:FindFirstChild("Humanoid")
-        root = ch:FindFirstChild("HumanoidRootPart")
-        if not hum or not root then return false end
-        
-        if (root.Position - targetPos).Magnitude < 8 then
-            hum:MoveTo(root.Position)
-            return true
-        end
-        hum:MoveTo(targetPos)
-        task.wait(0.15)
-    end
-    return false
-end
-
--- БЕЗОПАСНЫЙ СБОР ТОКЕНА
-local function moveToObject(targetObj, timeout)
-    if not targetObj then return false end
-    local startTime = tick()
-    while tick() - startTime < (timeout or 10) do
-        if not ScriptRunning or not Settings.AutoFarm then return false end
-        if not targetObj or not targetObj.Parent then return true end -- Токен собран
-        
-        local ch = LocalPlayer.Character
-        local hum = ch and ch:FindFirstChild("Humanoid")
-        local root = ch and ch:FindFirstChild("HumanoidRootPart")
-        if not hum or not root then return false end
-        
-        local ok, tPos = pcall(function() return targetObj.Position end)
-        if not ok or not tPos then return true end -- Токен удалился
-        
-        if (root.Position - tPos).Magnitude < 8 then
-            hum:MoveTo(root.Position)
-            return true
-        end
-        hum:MoveTo(tPos)
-        task.wait(0.15)
-    end
-    return false
-end
-
 local function getHivePos()
     local hives = workspace:FindFirstChild("Honeycombs")
     if not hives then return nil end
@@ -393,36 +321,76 @@ local function isInsideField(pos)
 end
 
 local function getNearestToken(root)
+    -- Очистка черного списка
+    for token, time in pairs(ignoredTokens) do
+        if tick() - time > 10 or not token.Parent then ignoredTokens[token] = nil end
+    end
+
     local col = workspace:FindFirstChild("Collectibles")
     if not col then return nil end
     local near, short = nil, math.huge
     for _, it in ipairs(col:GetChildren()) do
-        local pos
-        if it:IsA("BasePart") then pos = it.Position
-        elseif it:IsA("Model") and it.PrimaryPart then pos = it.PrimaryPart.Position end
-        
-        if pos and isInsideField(pos) then
-            local d = (pos - root.Position).Magnitude
-            if d < short then short, near = d, it end
+        if not ignoredTokens[it] then
+            local pos
+            if it:IsA("BasePart") then pos = it.Position
+            elseif it:IsA("Model") and it.PrimaryPart then pos = it.PrimaryPart.Position end
+            
+            if pos and isInsideField(pos) then
+                local d = (pos - root.Position).Magnitude
+                if d < short then short, near = d, it end
+            end
         end
     end
     return near
 end
 
-local function getQuestNPC()
-    local targetName = string.lower(Settings.TargetQuestNPC):gsub("%s+", "")
-    local searchFolders = {workspace:FindFirstChild("NPCs"), workspace}
-    for _, folder in ipairs(searchFolders) do
-        if folder then
-            for _, obj in ipairs(folder:GetChildren()) do
-                if obj:IsA("Model") and string.find(string.lower(obj.Name):gsub("%s+", ""), targetName) then
-                    local hrp = obj:FindFirstChild("HumanoidRootPart") or obj.PrimaryPart or obj:FindFirstChild("Head") or obj:FindFirstChildWhichIsA("BasePart")
-                    if hrp then return obj, hrp.Position end
-                end
-            end
+-- УМНЫЙ ОБХОД ПРЕПЯТСТВИЙ
+local function navigateTo(targetPos, targetObj, timeout)
+    local startTime = tick()
+    local ch = LocalPlayer.Character
+    local hum = ch and ch:FindFirstChild("Humanoid")
+    local root = ch and ch:FindFirstChild("HumanoidRootPart")
+    if not hum or not root then return false end
+
+    local path = PathfindingService:CreatePath({
+        AgentRadius = 2,
+        AgentHeight = 5,
+        AgentCanJump = true,
+        WaypointSpacing = 8
+    })
+
+    -- Пытаемся построить путь
+    local success = pcall(function() path:ComputeAsync(root.Position, targetPos) end)
+    
+    -- Если пути нет (застеню/недостижимо) - возвращаем false
+    if not success or path.Status ~= Enum.PathStatus.Success then return false end
+
+    local waypoints = path:GetWaypoints()
+    for i, wp in ipairs(waypoints) do
+        if not ScriptRunning or not Settings.AutoFarm or tick() - startTime > timeout then return false end
+        
+        -- Если собираем токен и он исчез (собрали) - останавливаемся
+        if targetObj and not targetObj.Parent then return true end
+
+        hum:MoveTo(wp.Position)
+        if wp.Action == Enum.PathWaypointAction.Jump then hum.Jump = true end
+
+        local wpStart = tick()
+        while tick() - wpStart < 2 do
+            if not ScriptRunning or not Settings.AutoFarm then return false end
+            if targetObj and not targetObj.Parent then return true end
+            
+            ch = LocalPlayer.Character
+            root = ch and ch:FindFirstChild("HumanoidRootPart")
+            if not root then return false end
+
+            if (root.Position - wp.Position).Magnitude < 4 then break end
+            
+            hum:MoveTo(wp.Position)
+            task.wait(0.1)
         end
     end
-    return nil
+    return true
 end
 
 -- ЦИКЛЫ
@@ -430,24 +398,20 @@ task.spawn(function()
     local ev = ReplicatedStorage:FindFirstChild("Events")
     local tc = ev and ev:FindFirstChild("ToolCollect")
     while ScriptRunning do
-        local success, err = pcall(function()
-            if Settings.AutoDig and not IsConverting then
-                pcall(function()
-                    VirtualInputManager:SendMouseButtonEvent(400, 400, 0, true, game, 1)
-                    task.wait(0.05)
-                    VirtualInputManager:SendMouseButtonEvent(400, 400, 0, false, game, 1)
-                end)
-                if tc then pcall(function() tc:FireServer() end) end
-            end
-        end)
-        if not success then warn("Dig Error: " .. tostring(err)) end
+        if Settings.AutoDig and not IsConverting then
+            pcall(function()
+                VirtualInputManager:SendMouseButtonEvent(400, 400, 0, true, game, 1)
+                task.wait(0.05)
+                VirtualInputManager:SendMouseButtonEvent(400, 400, 0, false, game, 1)
+            end)
+            if tc then pcall(function() tc:FireServer() end) end
+        end
         task.wait(0.15)
     end
 end)
 
 task.spawn(function()
     while ScriptRunning do
-        -- Защита от вылета скрипта
         local success, err = pcall(function()
             local ev = ReplicatedStorage:FindFirstChild("Events")
             local hCmd = ev and ev:FindFirstChild("PlayerHiveCommand")
@@ -460,32 +424,38 @@ task.spawn(function()
                 if hum.WalkSpeed ~= Settings.WalkSpeed then hum.WalkSpeed = Settings.WalkSpeed end
                 local actionTaken = false
 
-                -- Конвертация
+                -- 1. Конвертация
                 if Settings.AutoConvert and pol and cap and cap.Value > 0 and pol.Value >= (cap.Value * 0.98) then
                     IsConverting = true
                     local hPos = getHivePos()
                     if hPos then
                         StatusBar.Text = "Status: Going to Hive..."
-                        moveToTarget(hPos, 15)
+                        navigateTo(hPos, nil, 20)
                         if hCmd then pcall(function() hCmd:FireServer("ToggleHoneyMaking") end) end
                         StatusBar.Text = "Status: Converting..."
                         local startWait = tick()
-                        while ScriptRunning and Settings.AutoFarm and pol.Value > 0 and tick() - startWait < 20 do task.wait(0.5) end
-                        local oldHoney = hon and hon.Value or 0
-                        local startHoneyWait = tick()
-                        while ScriptRunning and Settings.AutoFarm and hon.Value <= oldHoney and tick() - startHoneyWait < 10 do task.wait(0.5) end
+                        while ScriptRunning and pol.Value > 0 and tick() - startWait < 20 do task.wait(0.5) end
                         task.wait(2)
                     end
                     IsConverting = false
                     actionTaken = true
                 end
 
-                -- Квесты
+                -- 2. Квесты
                 if not actionTaken and Settings.AutoQuest and (tick() - lastQuestTime > questInterval) then
-                    local npc, npcPos = getQuestNPC()
+                    local targetName = string.lower(Settings.TargetQuestNPC):gsub("%s+", "")
+                    local npc, npcPos = nil, nil
+                    local npcs = workspace:FindFirstChild("NPCs") or workspace
+                    for _, obj in ipairs(npcs:GetChildren()) do
+                        if obj:IsA("Model") and string.find(string.lower(obj.Name):gsub("%s+", ""), targetName) then
+                            local hrp = obj:FindFirstChild("HumanoidRootPart") or obj.PrimaryPart or obj:FindFirstChild("Head")
+                            if hrp then npc, npcPos = obj, hrp.Position break end
+                        end
+                    end
+
                     if npc and npcPos then
                         StatusBar.Text = "Status: Going to NPC..."
-                        if moveToTarget(npcPos, 15) then
+                        if navigateTo(npcPos, nil, 20) then
                             local prompt = npc:FindFirstChildWhichIsA("ProximityPrompt", true)
                             if prompt then
                                 if fireproximityprompt then pcall(function() fireproximityprompt(prompt) end)
@@ -499,19 +469,28 @@ task.spawn(function()
                     end
                 end
 
-                -- Фарм
+                -- 3. Фарм и Токены
                 if not actionTaken then
                     local token = getNearestToken(root)
                     if token then
                         StatusBar.Text = "Status: Collecting Token..."
-                        moveToObject(token, 5) -- Используем безопасный сбор
+                        local ok, tPos = pcall(function() return token:IsA("BasePart") and token.Position or token.PrimaryPart.Position end)
+                        
+                        if ok and tPos then
+                            -- Если путь к токену не найден, заносим в черный список на 10 секунд
+                            if not navigateTo(tPos, token, 8) then
+                                ignoredTokens[token] = tick()
+                            end
+                        else
+                            ignoredTokens[token] = tick()
+                        end
                     else
                         if Settings.FieldCenter and Settings.FieldSize then
                             local randX = Settings.FieldCenter.X + math.random(-(Settings.FieldSize.X/2 - 6), (Settings.FieldSize.X/2 - 6))
                             local randZ = Settings.FieldCenter.Z + math.random(-(Settings.FieldSize.Z/2 - 6), (Settings.FieldSize.Z/2 - 6))
                             local targetPos = Vector3.new(randX, Settings.FieldCenter.Y, randZ)
                             StatusBar.Text = "Status: Farming " .. Settings.SelectedField
-                            moveToTarget(targetPos, 4)
+                            navigateTo(targetPos, nil, 6)
                         else
                             StatusBar.Text = "Status: Field not selected!"
                             task.wait(1)
@@ -525,8 +504,8 @@ task.spawn(function()
         end)
         
         if not success then
-            warn("[BSS Script Error] " .. tostring(err))
-            task.wait(2) -- Если произошла ошибка, ждем и продолжаем
+            warn("[BSS Error] " .. tostring(err))
+            task.wait(2) 
         end
         task.wait(0.1)
     end
