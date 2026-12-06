@@ -1,4 +1,4 @@
--- BSS AutoFarm v8.1 (Smart MoveTo + Quest Fix + Status)
+-- BSS AutoFarm v8.2 (Quest & Convert Wait Fix)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -25,8 +25,9 @@ local Settings = {
 }
 local IsConverting, ScriptRunning = false, true
 local lastQuestTime = 0
-local questInterval = 60 -- Раз в 60 секунд проверяем квесты
+local questInterval = 60 -- Раз в 60 секунд
 
+-- [ИНТЕРФЕЙС ОСТАЛСЯ ТАКИМ ЖЕ, БОЛЬШИЕ КНОПКИ]
 local ok, uiParent = pcall(function() return gethui and gethui() or CoreGui end)
 if not ok or not uiParent then uiParent = LocalPlayer:WaitForChild("PlayerGui") end
 if uiParent:FindFirstChild("BSS_FarmV8") then uiParent:FindFirstChild("BSS_FarmV8"):Destroy() end
@@ -35,7 +36,6 @@ local ScreenGui = Instance.new("ScreenGui", uiParent)
 ScreenGui.Name = "BSS_FarmV8"
 ScreenGui.ResetOnSpawn = false
 
--- УВЕЛИЧЕННЫЙ ИНТЕРФЕЙС
 local MainFrame = Instance.new("Frame", ScreenGui)
 MainFrame.Size = UDim2.new(0, 320, 0, 630) 
 MainFrame.Position = UDim2.new(0.5, -160, 0.15, 0)
@@ -48,14 +48,13 @@ Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
 local Title = Instance.new("TextLabel", MainFrame)
 Title.Size = UDim2.new(1, 0, 0, 40)
 Title.BackgroundColor3 = Color3.fromRGB(36, 39, 50)
-Title.Text = " BSS AutoFarm v8.1 [RightShift]"
+Title.Text = " BSS AutoFarm v8.2 [RightShift]"
 Title.TextColor3 = Color3.fromRGB(255, 215, 0)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 15
 Title.TextXAlignment = Enum.TextXAlignment.Left
 Instance.new("UICorner", Title).CornerRadius = UDim.new(0, 8)
 
--- СТАТУС БАР (Показывает, что делает скрипт)
 local StatusBar = Instance.new("TextLabel", MainFrame)
 StatusBar.Size = UDim2.new(1, 0, 0, 25)
 StatusBar.Position = UDim2.new(0, 0, 1, -25)
@@ -76,9 +75,7 @@ local UIList = Instance.new("UIListLayout", Scroll)
 UIList.Padding = UDim.new(0, 8)
 UIList.SortOrder = Enum.SortOrder.LayoutOrder
 
-local function UpdateStatus(text)
-    StatusBar.Text = "Статус: " .. text
-end
+local function UpdateStatus(text) StatusBar.Text = "Статус: " .. text end
 
 local function createToggle(text, def, cb)
     local btn = Instance.new("TextButton", Scroll)
@@ -186,7 +183,6 @@ local function createList(title, items, default, callback)
     end)
 end
 
--- ГРАФИКА
 local particleConn
 local function applyPotatoGraphics(enable)
     Settings.PotatoMode = enable
@@ -305,7 +301,7 @@ RunService.Stepped:Connect(function()
 end)
 
 -- ============================================================
--- УМНЫЕ ФУНКЦИИ ПЕРЕДВИЖЕНИЯ И ПОИСКА
+-- УМНЫЕ ФУНКЦИИ
 -- ============================================================
 local function moveToTarget(targetPos, timeout)
     local startTime = tick()
@@ -315,18 +311,18 @@ local function moveToTarget(targetPos, timeout)
     
     hum:MoveTo(targetPos)
     while tick() - startTime < (timeout or 10) do
-        if not ScriptRunning or not Settings.AutoFarm or not LocalPlayer.Character then return false end
+        if not ScriptRunning or not Settings.AutoFarm then return false end
         ch = LocalPlayer.Character
-        root = ch and ch:FindFirstChild("HumanoidRootPart")
-        if not root then return false end
+        if not ch then return false end
+        hum = ch:FindFirstChild("Humanoid")
+        root = ch:FindFirstChild("HumanoidRootPart")
+        if not hum or not root then return false end
         
-        -- Если дошли (ближе 8 стадов)
         if (root.Position - targetPos).Magnitude < 8 then
-            hum:MoveTo(root.Position) -- Стоп
+            hum:MoveTo(root.Position)
             return true
         end
-        
-        hum:MoveTo(targetPos) -- Обновляем команду (лечит от таймаута 8 сек)
+        hum:MoveTo(targetPos)
         task.wait(0.2)
     end
     return false
@@ -359,14 +355,19 @@ local function getNearestToken(root)
     return near
 end
 
+-- УЛУЧШЕННЫЙ ПОИСК NPC (Ищет везде и не зависает)
 local function getQuestNPC()
-    local npcs = workspace:FindFirstChild("NPCs")
-    if not npcs then return nil end
-    local targetName = string.lower(Settings.TargetQuestNPC)
-    for _, npc in ipairs(npcs:GetChildren()) do
-        if string.find(string.lower(npc.Name), targetName) then
-            local hrp = npc:FindFirstChild("HumanoidRootPart")
-            if hrp then return npc, hrp.Position end
+    local targetName = string.lower(Settings.TargetQuestNPC):gsub("%s+", "") -- Убираем пробелы
+    local searchFolders = {workspace:FindFirstChild("NPCs"), workspace}
+    
+    for _, folder in ipairs(searchFolders) do
+        if folder then
+            for _, obj in ipairs(folder:GetChildren()) do
+                if obj:IsA("Model") and string.find(string.lower(obj.Name):gsub("%s+", ""), targetName) then
+                    local hrp = obj:FindFirstChild("HumanoidRootPart") or obj.PrimaryPart or obj:FindFirstChild("Head") or obj:FindFirstChildWhichIsA("BasePart")
+                    if hrp then return obj, hrp.Position end
+                end
+            end
         end
     end
     return nil
@@ -414,29 +415,48 @@ task.spawn(function()
         local ch = LocalPlayer.Character
         local hum, root = ch and ch:FindFirstChild("Humanoid"), ch and ch:FindFirstChild("HumanoidRootPart")
         local st = LocalPlayer:FindFirstChild("CoreStats")
-        local pol, cap = st and st:FindFirstChild("Pollen"), st and st:FindFirstChild("Capacity")
+        local pol, cap, hon = st and st:FindFirstChild("Pollen"), st and st:FindFirstChild("Capacity"), st and st:FindFirstChild("Honey")
         
         if hum and root and Settings.AutoFarm then
             if hum.WalkSpeed ~= Settings.WalkSpeed then hum.WalkSpeed = Settings.WalkSpeed end
-            
-            -- Если поле не выбрано (AnchorPos пустой), берем текущую позицию
             if not Settings.AnchorPos then Settings.AnchorPos = root.Position end
 
-            -- 1. СБРОС МЕДА
+            local actionTaken = false
+
+            -- 1. КОНВЕРТАЦИЯ С ОЖИДАНИЕМ
             if Settings.AutoConvert and pol and cap and cap.Value > 0 and pol.Value >= (cap.Value * 0.98) then
                 IsConverting = true
                 local hPos = getHivePos()
                 if hPos then
                     UpdateStatus("Бегу к улью для сдачи...")
                     moveToTarget(hPos, 15)
+                    
                     if hCmd then pcall(function() hCmd:FireServer("ToggleHoneyMaking") end) end
-                    UpdateStatus("Сдаю мед...")
-                    while ScriptRunning and Settings.AutoFarm and pol.Value > 0 do task.wait(0.5) end
+                    
+                    UpdateStatus("Сдаю мед (ждем опустошения)...")
+                    local startWait = tick()
+                    -- Ждем, пока рюкзак не опустеет
+                    while ScriptRunning and Settings.AutoFarm and pol.Value > 0 and tick() - startWait < 20 do
+                        task.wait(0.5)
+                    end
+                    
+                    UpdateStatus("Ждем зачисления меда...")
+                    local oldHoney = hon and hon.Value or 0
+                    local startHoneyWait = tick()
+                    -- Ждем, пока баланс меда не увеличится
+                    while ScriptRunning and Settings.AutoFarm and hon.Value <= oldHoney and tick() - startHoneyWait < 10 do
+                        task.wait(0.5)
+                    end
+                    
+                    -- Дополнительная пауза, чтобы анимация закончилась
+                    task.wait(2)
                 end
                 IsConverting = false
-            
-            -- 2. АВТО-КВЕСТЫ (Раз в 60 секунд)
-            elseif Settings.AutoQuest and (tick() - lastQuestTime > questInterval) then
+                actionTaken = true
+            end
+
+            -- 2. АВТО-КВЕСТЫ
+            if not actionTaken and Settings.AutoQuest and (tick() - lastQuestTime > questInterval) then
                 local npc, npcPos = getQuestNPC()
                 if npc and npcPos then
                     UpdateStatus("Иду к NPC: " .. Settings.TargetQuestNPC)
@@ -445,13 +465,15 @@ task.spawn(function()
                         acceptQuestFromNPC(npc)
                         lastQuestTime = tick()
                     end
+                    actionTaken = true
                 else
-                    UpdateStatus("NPC не найден, жду...")
-                    task.wait(2)
+                    UpdateStatus("NPC не найден! Возвращаюсь к фарму.")
+                    lastQuestTime = tick() -- Сбрасываем таймер, чтобы не искать 60 секунд
                 end
-                
-            -- 3. ФАРМ ТОКЕНОВ И ПОЛЯ
-            else
+            end
+
+            -- 3. ФАРМ ТОКЕНОВ
+            if not actionTaken then
                 local token = getNearestToken(root)
                 if token then
                     UpdateStatus("Лечу к токену...")
