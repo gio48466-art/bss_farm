@@ -2,51 +2,49 @@ local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local VirtualInputManager = game:GetService("VirtualInputManager")
 local LocalPlayer = Players.LocalPlayer
 
-local Settings = {AutoFarm = false, AutoDig = false, WalkSpeed = 36, CollectRadius = 55, AnchorPos = nil, MenuVisible = true}
+local Settings = {AutoFarm = false, AutoDig = false, AutoConvert = true, WalkSpeed = 38, CollectRadius = 55, AnchorPos = nil, MenuVisible = true}
+local IsConverting = false
 
 local uiParent = (gethui and gethui()) or CoreGui
-if uiParent:FindFirstChild("BSS_FixedFarmUI") then uiParent:FindFirstChild("BSS_FixedFarmUI"):Destroy() end
+if uiParent:FindFirstChild("BSS_FarmV5") then uiParent:FindFirstChild("BSS_FarmV5"):Destroy() end
 
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "BSS_FixedFarmUI"
+local ScreenGui = Instance.new("ScreenGui", uiParent)
+ScreenGui.Name = "BSS_FarmV5"
 ScreenGui.ResetOnSpawn = false
-ScreenGui.Parent = uiParent
 
-local MainFrame = Instance.new("Frame")
-MainFrame.Size = UDim2.new(0, 270, 0, 315)
-MainFrame.Position = UDim2.new(0.5, -135, 0.3, 0)
-MainFrame.BackgroundColor3 = Color3.fromRGB(28, 30, 38)
+local MainFrame = Instance.new("Frame", ScreenGui)
+MainFrame.Size = UDim2.new(0, 275, 0, 355)
+MainFrame.Position = UDim2.new(0.5, -137, 0.28, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(26, 28, 36)
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
 MainFrame.Draggable = true
-MainFrame.Parent = ScreenGui
 Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
 
-local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, 0, 0, 35)
-Title.BackgroundColor3 = Color3.fromRGB(38, 41, 52)
-Title.Text = "  BSS AutoFarm v3 [RightShift]"
+local Title = Instance.new("TextLabel", MainFrame)
+Title.Size = UDim2.new(1, 0, 0, 34)
+Title.BackgroundColor3 = Color3.fromRGB(36, 39, 50)
+Title.Text = "  BSS AutoFarm v5 [RightShift]"
 Title.TextColor3 = Color3.fromRGB(255, 215, 0)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
 Title.TextXAlignment = Enum.TextXAlignment.Left
-Title.Parent = MainFrame
 Instance.new("UICorner", Title).CornerRadius = UDim.new(0, 8)
 
-local function createToggle(text, yPos, callback)
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(0.9, 0, 0, 34)
+local function createToggle(text, yPos, defaultState, callback)
+    local btn = Instance.new("TextButton", MainFrame)
+    btn.Size = UDim2.new(0.9, 0, 0, 32)
     btn.Position = UDim2.new(0.05, 0, 0, yPos)
-    btn.BackgroundColor3 = Color3.fromRGB(45, 48, 60)
-    btn.Text = text .. ": ВЫКЛ"
-    btn.TextColor3 = Color3.fromRGB(220, 220, 220)
+    btn.BackgroundColor3 = defaultState and Color3.fromRGB(46, 139, 87) or Color3.fromRGB(45, 48, 60)
+    btn.Text = text .. (defaultState and ": ВКЛ" or ": ВЫКЛ")
+    btn.TextColor3 = Color3.fromRGB(230, 230, 230)
     btn.Font = Enum.Font.GothamSemibold
     btn.TextSize = 13
-    btn.Parent = MainFrame
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-    local state = false
+    local state = defaultState
     btn.MouseButton1Click:Connect(function()
         state = not state
         btn.Text = text .. (state and ": ВКЛ" or ": ВЫКЛ")
@@ -56,39 +54,35 @@ local function createToggle(text, yPos, callback)
 end
 
 local function createStepper(labelText, yPos, minVal, maxVal, step, defaultVal, callback)
-    local container = Instance.new("Frame")
-    container.Size = UDim2.new(0.9, 0, 0, 34)
+    local container = Instance.new("Frame", MainFrame)
+    container.Size = UDim2.new(0.9, 0, 0, 32)
     container.Position = UDim2.new(0.05, 0, 0, yPos)
-    container.BackgroundColor3 = Color3.fromRGB(38, 41, 52)
-    container.Parent = MainFrame
+    container.BackgroundColor3 = Color3.fromRGB(36, 39, 50)
     Instance.new("UICorner", container).CornerRadius = UDim.new(0, 6)
     local currentVal = defaultVal
-    local lbl = Instance.new("TextLabel")
+    local lbl = Instance.new("TextLabel", container)
     lbl.Size = UDim2.new(0.6, 0, 1, 0)
     lbl.Position = UDim2.new(0.05, 0, 0, 0)
     lbl.BackgroundTransparency = 1
     lbl.Text = labelText .. ": " .. currentVal
-    lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+    lbl.TextColor3 = Color3.new(1, 1, 1)
     lbl.Font = Enum.Font.Gotham
     lbl.TextSize = 13
     lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.Parent = container
-    local minusBtn = Instance.new("TextButton")
-    minusBtn.Size = UDim2.new(0, 28, 0, 26)
+    local minusBtn = Instance.new("TextButton", container)
+    minusBtn.Size = UDim2.new(0, 28, 0, 24)
     minusBtn.Position = UDim2.new(0.68, 0, 0.12, 0)
     minusBtn.BackgroundColor3 = Color3.fromRGB(60, 64, 80)
     minusBtn.Text = "-"
     minusBtn.TextColor3 = Color3.new(1, 1, 1)
     minusBtn.Font = Enum.Font.GothamBold
-    minusBtn.Parent = container
-    local plusBtn = Instance.new("TextButton")
-    plusBtn.Size = UDim2.new(0, 28, 0, 26)
+    local plusBtn = Instance.new("TextButton", container)
+    plusBtn.Size = UDim2.new(0, 28, 0, 24)
     plusBtn.Position = UDim2.new(0.83, 0, 0.12, 0)
     plusBtn.BackgroundColor3 = Color3.fromRGB(60, 64, 80)
     plusBtn.Text = "+"
     plusBtn.TextColor3 = Color3.new(1, 1, 1)
     plusBtn.Font = Enum.Font.GothamBold
-    plusBtn.Parent = container
     minusBtn.MouseButton1Click:Connect(function()
         currentVal = math.max(minVal, currentVal - step)
         lbl.Text = labelText .. ": " .. currentVal
@@ -101,7 +95,7 @@ local function createStepper(labelText, yPos, minVal, maxVal, step, defaultVal, 
     end)
 end
 
-createToggle("Авто-фарм (Токены + Ходьба)", 45, function(val)
+createToggle("Авто-фарм поля", 42, false, function(val)
     Settings.AutoFarm = val
     if val and not Settings.AnchorPos then
         local char = LocalPlayer.Character
@@ -109,17 +103,17 @@ createToggle("Авто-фарм (Токены + Ходьба)", 45, function(val
     end
 end)
 
-createToggle("Авто-копание (AutoDig)", 88, function(val) Settings.AutoDig = val end)
+createToggle("Авто-копание (AutoDig)", 82, false, function(val) Settings.AutoDig = val end)
+createToggle("Авто-сдача в улей", 122, true, function(val) Settings.AutoConvert = val end)
 
-local AnchorBtn = Instance.new("TextButton")
-AnchorBtn.Size = UDim2.new(0.9, 0, 0, 34)
-AnchorBtn.Position = UDim2.new(0.05, 0, 0, 131)
+local AnchorBtn = Instance.new("TextButton", MainFrame)
+AnchorBtn.Size = UDim2.new(0.9, 0, 0, 32)
+AnchorBtn.Position = UDim2.new(0.05, 0, 0, 162)
 AnchorBtn.BackgroundColor3 = Color3.fromRGB(52, 85, 138)
 AnchorBtn.Text = "Задать центр поля (Здесь)"
 AnchorBtn.TextColor3 = Color3.new(1, 1, 1)
 AnchorBtn.Font = Enum.Font.GothamSemibold
 AnchorBtn.TextSize = 13
-AnchorBtn.Parent = MainFrame
 Instance.new("UICorner", AnchorBtn).CornerRadius = UDim.new(0, 6)
 AnchorBtn.MouseButton1Click:Connect(function()
     local char = LocalPlayer.Character
@@ -130,18 +124,26 @@ AnchorBtn.MouseButton1Click:Connect(function()
     end
 end)
 
-createStepper("Скорость", 174, 16, 70, 4, Settings.WalkSpeed, function(val) Settings.WalkSpeed = val end)
-createStepper("Радиус поля", 217, 20, 120, 5, Settings.CollectRadius, function(val) Settings.CollectRadius = val end)
+createStepper("Скорость", 202, 16, 75, 4, Settings.WalkSpeed, function(val) Settings.WalkSpeed = val end)
+createStepper("Радиус поля", 242, 20, 120, 5, Settings.CollectRadius, function(val) Settings.CollectRadius = val end)
 
-local CloseBtn = Instance.new("TextButton")
+local StatusLbl = Instance.new("TextLabel", MainFrame)
+StatusLbl.Size = UDim2.new(0.9, 0, 0, 22)
+StatusLbl.Position = UDim2.new(0.05, 0, 0, 280)
+StatusLbl.BackgroundTransparency = 1
+StatusLbl.Text = "Статус: Ожидание"
+StatusLbl.TextColor3 = Color3.fromRGB(180, 180, 180)
+StatusLbl.Font = Enum.Font.Gotham
+StatusLbl.TextSize = 12
+
+local CloseBtn = Instance.new("TextButton", MainFrame)
 CloseBtn.Size = UDim2.new(0.9, 0, 0, 32)
-CloseBtn.Position = UDim2.new(0.05, 0, 0, 268)
+CloseBtn.Position = UDim2.new(0.05, 0, 0, 310)
 CloseBtn.BackgroundColor3 = Color3.fromRGB(165, 42, 42)
 CloseBtn.Text = "Остановить и закрыть"
 CloseBtn.TextColor3 = Color3.new(1, 1, 1)
 CloseBtn.Font = Enum.Font.GothamBold
 CloseBtn.TextSize = 13
-CloseBtn.Parent = MainFrame
 Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
 
 local ScriptRunning = true
@@ -152,84 +154,79 @@ CloseBtn.MouseButton1Click:Connect(function()
     ScreenGui:Destroy()
 end)
 
-UserInputService.InputBegan:Connect(function(input, gameProcessed)
-    if not gameProcessed and input.KeyCode == Enum.KeyCode.RightShift then
+UserInputService.InputBegan:Connect(function(input, gp)
+    if not gp and input.KeyCode == Enum.KeyCode.RightShift then
         Settings.MenuVisible = not Settings.MenuVisible
         MainFrame.Visible = Settings.MenuVisible
     end
 end)
 
-local function getCharacter()
-    local char = LocalPlayer.Character
-    if not char then return nil, nil end
-    return char:FindFirstChild("Humanoid"), char:FindFirstChild("HumanoidRootPart")
+local function getHivePos()
+    local hives = workspace:FindFirstChild("Honeycombs")
+    if not hives then return nil end
+    for _, hive in ipairs(hives:GetChildren()) do
+        local owner = hive:FindFirstChild("Owner")
+        if owner and (owner.Value == LocalPlayer or tostring(owner.Value) == LocalPlayer.Name) then
+            local spawnPos = hive:FindFirstChild("SpawnPos")
+            if spawnPos then return spawnPos.Value.Position + Vector3.new(0, 2, 0) end
+            if hive.PrimaryPart then return hive.PrimaryPart.Position + Vector3.new(0, 2, 5) end
+        end
+    end
+    return nil
 end
 
 local function getNearestToken(rootPart)
     local collectibles = workspace:FindFirstChild("Collectibles")
     if not collectibles then return nil end
-    local nearestToken, shortestDist = nil, math.huge
+    local nearest, shortest = nil, math.huge
     local center = Settings.AnchorPos or rootPart.Position
     for _, item in ipairs(collectibles:GetChildren()) do
-        if item:IsA("BasePart") then
-            local distFromCenter = (item.Position - center).Magnitude
-            if distFromCenter <= Settings.CollectRadius and item.Transparency < 0.7 then
-                local distFromPlayer = (item.Position - rootPart.Position).Magnitude
-                if distFromPlayer < shortestDist then
-                    shortestDist = distFromPlayer
-                    nearestToken = item
-                end
+        if item:IsA("BasePart") and item.Transparency < 0.7 then
+            if (item.Position - center).Magnitude <= Settings.CollectRadius then
+                local d = (item.Position - rootPart.Position).Magnitude
+                if d < shortest then shortest, nearest = d, item end
             end
         end
     end
-    return nearestToken
+    return nearest
 end
 
 task.spawn(function()
-    local eventsFolder = ReplicatedStorage:FindFirstChild("Events")
-    local toolCollect = eventsFolder and eventsFolder:FindFirstChild("ToolCollect")
+    local events = ReplicatedStorage:FindFirstChild("Events")
+    local toolCollect = events and events:FindFirstChild("ToolCollect")
     while ScriptRunning do
-        if Settings.AutoDig then
-            if toolCollect and toolCollect:IsA("RemoteEvent") then toolCollect:FireServer() end
-            local char = LocalPlayer.Character
-            if char then
-                local tool = char:FindFirstChildOfClass("Tool")
-                if tool then
-                    for _, desc in ipairs(tool:GetDescendants()) do
-                        if desc:IsA("RemoteEvent") then desc:FireServer() end
-                    end
-                    tool:Activate()
-                end
-            end
-            if mouse1click then pcall(mouse1click) end
+        if Settings.AutoDig and not IsConverting then
+            pcall(function()
+                VirtualInputManager:SendMouseButtonEvent(400, 400, 0, true, game, 1)
+                task.wait(0.05)
+                VirtualInputManager:SendMouseButtonEvent(400, 400, 0, false, game, 1)
+            end)
+            if toolCollect then pcall(function() toolCollect:FireServer() end) end
         end
-        task.wait(0.2)
+        task.wait(0.15)
     end
 end)
 
 task.spawn(function()
+    local events = ReplicatedStorage:FindFirstChild("Events")
+    local hiveCmd = events and events:FindFirstChild("PlayerHiveCommand")
     while ScriptRunning do
-        local humanoid, rootPart = getCharacter()
-        if humanoid and rootPart and Settings.AutoFarm then
-            humanoid.WalkSpeed = Settings.WalkSpeed
-            local center = Settings.AnchorPos or rootPart.Position
-            if (rootPart.Position - center).Magnitude > (Settings.CollectRadius + 15) then
-                humanoid:MoveTo(center)
-                task.wait(0.5)
-            else
-                local token = getNearestToken(rootPart)
-                if token then
-                    humanoid:MoveTo(token.Position)
-                    task.wait(0.15)
-                else
-                    local randomOffset = Vector3.new(math.random(-18, 18), 0, math.random(-18, 18))
-                    humanoid:MoveTo(center + randomOffset)
-                    task.wait(0.8)
-                end
-            end
-        end
-        task.wait(0.1)
-    end
-end)
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChild("Humanoid")
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        local stats = LocalPlayer:FindFirstChild("CoreStats")
+        local pollen = stats and stats:FindFirstChild("Pollen")
+        local capacity = stats and stats:FindFirstChild("Capacity")
+        local honey = stats and stats:FindFirstChild("Honey")
 
-print("BSS AutoFarm v3 успешно запущен!")
+        if hum and root and Settings.AutoFarm then
+            hum.WalkSpeed = Settings.WalkSpeed
+            if Settings.AutoConvert and pollen and capacity and capacity.Value > 0 and pollen.Value >= (capacity.Value * 0.98) then
+                IsConverting = true
+                local startHoney = honey and honey.Value or 0
+                local pollenToConvert = pollen.Value
+                StatusLbl.Text = "Статус: Иду сдавать " .. math.floor(pollenToConvert)
+
+                local hivePos = getHivePos()
+                if hivePos then
+                    root.CFrame = CFrame.new(hivePos)
