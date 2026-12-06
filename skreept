@@ -4,19 +4,10 @@ local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local LocalPlayer = Players.LocalPlayer
 
-local Settings = {
-    AutoFarm = false,
-    AutoDig = false,
-    WalkSpeed = 36,
-    CollectRadius = 55,
-    AnchorPos = nil,
-    MenuVisible = true
-}
+local Settings = {AutoFarm = false, AutoDig = false, WalkSpeed = 36, CollectRadius = 55, AnchorPos = nil, MenuVisible = true}
 
 local uiParent = (gethui and gethui()) or CoreGui
-if uiParent:FindFirstChild("BSS_FixedFarmUI") then
-    uiParent:FindFirstChild("BSS_FixedFarmUI"):Destroy()
-end
+if uiParent:FindFirstChild("BSS_FixedFarmUI") then uiParent:FindFirstChild("BSS_FixedFarmUI"):Destroy() end
 
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "BSS_FixedFarmUI"
@@ -31,10 +22,7 @@ MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
 MainFrame.Draggable = true
 MainFrame.Parent = ScreenGui
-
-local UICorner = Instance.new("UICorner")
-UICorner.CornerRadius = UDim.new(0, 8)
-UICorner.Parent = MainFrame
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
 
 local Title = Instance.new("TextLabel")
 Title.Size = UDim2.new(1, 0, 0, 35)
@@ -45,10 +33,7 @@ Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
 Title.TextXAlignment = Enum.TextXAlignment.Left
 Title.Parent = MainFrame
-
-local TitleCorner = Instance.new("UICorner")
-TitleCorner.CornerRadius = UDim.new(0, 8)
-TitleCorner.Parent = Title
+Instance.new("UICorner", Title).CornerRadius = UDim.new(0, 8)
 
 local function createToggle(text, yPos, callback)
     local btn = Instance.new("TextButton")
@@ -60,11 +45,7 @@ local function createToggle(text, yPos, callback)
     btn.Font = Enum.Font.GothamSemibold
     btn.TextSize = 13
     btn.Parent = MainFrame
-
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 6)
-    corner.Parent = btn
-
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
     local state = false
     btn.MouseButton1Click:Connect(function()
         state = not state
@@ -80,11 +61,7 @@ local function createStepper(labelText, yPos, minVal, maxVal, step, defaultVal, 
     container.Position = UDim2.new(0.05, 0, 0, yPos)
     container.BackgroundColor3 = Color3.fromRGB(38, 41, 52)
     container.Parent = MainFrame
-
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 6)
-    corner.Parent = container
-
+    Instance.new("UICorner", container).CornerRadius = UDim.new(0, 6)
     local currentVal = defaultVal
     local lbl = Instance.new("TextLabel")
     lbl.Size = UDim2.new(0.6, 0, 1, 0)
@@ -96,7 +73,6 @@ local function createStepper(labelText, yPos, minVal, maxVal, step, defaultVal, 
     lbl.TextSize = 13
     lbl.TextXAlignment = Enum.TextXAlignment.Left
     lbl.Parent = container
-
     local minusBtn = Instance.new("TextButton")
     minusBtn.Size = UDim2.new(0, 28, 0, 26)
     minusBtn.Position = UDim2.new(0.68, 0, 0.12, 0)
@@ -105,7 +81,6 @@ local function createStepper(labelText, yPos, minVal, maxVal, step, defaultVal, 
     minusBtn.TextColor3 = Color3.new(1, 1, 1)
     minusBtn.Font = Enum.Font.GothamBold
     minusBtn.Parent = container
-
     local plusBtn = Instance.new("TextButton")
     plusBtn.Size = UDim2.new(0, 28, 0, 26)
     plusBtn.Position = UDim2.new(0.83, 0, 0.12, 0)
@@ -114,13 +89,11 @@ local function createStepper(labelText, yPos, minVal, maxVal, step, defaultVal, 
     plusBtn.TextColor3 = Color3.new(1, 1, 1)
     plusBtn.Font = Enum.Font.GothamBold
     plusBtn.Parent = container
-
     minusBtn.MouseButton1Click:Connect(function()
         currentVal = math.max(minVal, currentVal - step)
         lbl.Text = labelText .. ": " .. currentVal
         callback(currentVal)
     end)
-
     plusBtn.MouseButton1Click:Connect(function()
         currentVal = math.min(maxVal, currentVal + step)
         lbl.Text = labelText .. ": " .. currentVal
@@ -132,15 +105,11 @@ createToggle("Авто-фарм (Токены + Ходьба)", 45, function(val
     Settings.AutoFarm = val
     if val and not Settings.AnchorPos then
         local char = LocalPlayer.Character
-        if char and char:FindFirstChild("HumanoidRootPart") then
-            Settings.AnchorPos = char.HumanoidRootPart.Position
-        end
+        if char and char:FindFirstChild("HumanoidRootPart") then Settings.AnchorPos = char.HumanoidRootPart.Position end
     end
 end)
 
-createToggle("Авто-копание (AutoDig)", 88, function(val)
-    Settings.AutoDig = val
-end)
+createToggle("Авто-копание (AutoDig)", 88, function(val) Settings.AutoDig = val end)
 
 local AnchorBtn = Instance.new("TextButton")
 AnchorBtn.Size = UDim2.new(0.9, 0, 0, 34)
@@ -151,29 +120,18 @@ AnchorBtn.TextColor3 = Color3.new(1, 1, 1)
 AnchorBtn.Font = Enum.Font.GothamSemibold
 AnchorBtn.TextSize = 13
 AnchorBtn.Parent = MainFrame
-
-local AnchorCorner = Instance.new("UICorner")
-AnchorCorner.CornerRadius = UDim.new(0, 6)
-AnchorCorner.Parent = AnchorBtn
-
+Instance.new("UICorner", AnchorBtn).CornerRadius = UDim.new(0, 6)
 AnchorBtn.MouseButton1Click:Connect(function()
     local char = LocalPlayer.Character
     if char and char:FindFirstChild("HumanoidRootPart") then
         Settings.AnchorPos = char.HumanoidRootPart.Position
         AnchorBtn.Text = "Центр поля сохранен!"
-        task.delay(1.5, function()
-            if AnchorBtn then AnchorBtn.Text = "Задать центр поля (Здесь)" end
-        end)
+        task.delay(1.5, function() if AnchorBtn then AnchorBtn.Text = "Задать центр поля (Здесь)" end end)
     end
 end)
 
-createStepper("Скорость", 174, 16, 70, 4, Settings.WalkSpeed, function(val)
-    Settings.WalkSpeed = val
-end)
-
-createStepper("Радиус поля", 217, 20, 120, 5, Settings.CollectRadius, function(val)
-    Settings.CollectRadius = val
-end)
+createStepper("Скорость", 174, 16, 70, 4, Settings.WalkSpeed, function(val) Settings.WalkSpeed = val end)
+createStepper("Радиус поля", 217, 20, 120, 5, Settings.CollectRadius, function(val) Settings.CollectRadius = val end)
 
 local CloseBtn = Instance.new("TextButton")
 CloseBtn.Size = UDim2.new(0.9, 0, 0, 32)
@@ -184,10 +142,7 @@ CloseBtn.TextColor3 = Color3.new(1, 1, 1)
 CloseBtn.Font = Enum.Font.GothamBold
 CloseBtn.TextSize = 13
 CloseBtn.Parent = MainFrame
-
-local CloseCorner = Instance.new("UICorner")
-CloseCorner.CornerRadius = UDim.new(0, 6)
-CloseCorner.Parent = CloseBtn
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
 
 local ScriptRunning = true
 CloseBtn.MouseButton1Click:Connect(function()
@@ -213,11 +168,8 @@ end
 local function getNearestToken(rootPart)
     local collectibles = workspace:FindFirstChild("Collectibles")
     if not collectibles then return nil end
-
-    local nearestToken = nil
-    local shortestDist = math.huge
+    local nearestToken, shortestDist = nil, math.huge
     local center = Settings.AnchorPos or rootPart.Position
-
     for _, item in ipairs(collectibles:GetChildren()) do
         if item:IsA("BasePart") then
             local distFromCenter = (item.Position - center).Magnitude
@@ -233,36 +185,23 @@ local function getNearestToken(rootPart)
     return nearestToken
 end
 
--- ИСПРАВЛЕННЫЙ ЦИКЛ АВТО-КОПАНИЯ
 task.spawn(function()
     local eventsFolder = ReplicatedStorage:FindFirstChild("Events")
     local toolCollect = eventsFolder and eventsFolder:FindFirstChild("ToolCollect")
-
     while ScriptRunning do
         if Settings.AutoDig then
-            -- 1. Основной метод BSS: отправка пакета сбора пыльцы напрямую на сервер
-            if toolCollect and toolCollect:IsA("RemoteEvent") then
-                toolCollect:FireServer()
-            end
-
-            -- 2. Резервный метод: поиск RemoteEvent внутри самого экипированного коллектора
+            if toolCollect and toolCollect:IsA("RemoteEvent") then toolCollect:FireServer() end
             local char = LocalPlayer.Character
             if char then
                 local tool = char:FindFirstChildOfClass("Tool")
                 if tool then
                     for _, desc in ipairs(tool:GetDescendants()) do
-                        if desc:IsA("RemoteEvent") then
-                            desc:FireServer()
-                        end
+                        if desc:IsA("RemoteEvent") then desc:FireServer() end
                     end
                     tool:Activate()
                 end
             end
-
-            -- 3. Эмуляция клика мыши (если поддерживается Solara)
-            if mouse1click then
-                pcall(mouse1click)
-            end
+            if mouse1click then pcall(mouse1click) end
         end
         task.wait(0.2)
     end
@@ -274,7 +213,6 @@ task.spawn(function()
         if humanoid and rootPart and Settings.AutoFarm then
             humanoid.WalkSpeed = Settings.WalkSpeed
             local center = Settings.AnchorPos or rootPart.Position
-
             if (rootPart.Position - center).Magnitude > (Settings.CollectRadius + 15) then
                 humanoid:MoveTo(center)
                 task.wait(0.5)
@@ -287,3 +225,11 @@ task.spawn(function()
                     local randomOffset = Vector3.new(math.random(-18, 18), 0, math.random(-18, 18))
                     humanoid:MoveTo(center + randomOffset)
                     task.wait(0.8)
+                end
+            end
+        end
+        task.wait(0.1)
+    end
+end)
+
+print("BSS AutoFarm v3 успешно запущен!")
