@@ -1,4 +1,4 @@
--- BSS AutoFarm v5.2
+-- BSS AutoFarm v5.2 (FIXED)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -6,12 +6,27 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local LocalPlayer = Players.LocalPlayer
 
-local Settings = {AutoFarm = false, AutoDig = false, AutoConvert = true, WalkSpeed = 38, CollectRadius = 55, AnchorPos = nil, MenuVisible = true}
+local Settings = {
+    AutoFarm = false,
+    AutoDig = false,
+    AutoConvert = true,
+    WalkSpeed = 38,
+    CollectRadius = 55,
+    AnchorPos = nil,
+    MenuVisible = true
+}
 local IsConverting, ScriptRunning = false, true
 
-local ok, uiParent = pcall(function() return gethui and gethui() or CoreGui end)
-if not ok or not uiParent then uiParent = LocalPlayer:WaitForChild("PlayerGui") end
-if uiParent:FindFirstChild("BSS_FarmV5") then uiParent:FindFirstChild("BSS_FarmV5"):Destroy() end
+local ok, uiParent = pcall(function()
+    return gethui and gethui() or CoreGui
+end)
+if not ok or not uiParent then
+    uiParent = LocalPlayer:WaitForChild("PlayerGui")
+end
+
+if uiParent:FindFirstChild("BSS_FarmV5") then
+    uiParent:FindFirstChild("BSS_FarmV5"):Destroy()
+end
 
 local ScreenGui = Instance.new("ScreenGui", uiParent)
 ScreenGui.Name = "BSS_FarmV5"
@@ -29,7 +44,7 @@ Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
 local Title = Instance.new("TextLabel", MainFrame)
 Title.Size = UDim2.new(1, 0, 0, 34)
 Title.BackgroundColor3 = Color3.fromRGB(36, 39, 50)
-Title.Text = "  BSS AutoFarm v5.2 [RightShift]"
+Title.Text = " BSS AutoFarm v5.2 [RightShift]"
 Title.TextColor3 = Color3.fromRGB(255, 215, 0)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
@@ -47,7 +62,12 @@ local function createToggle(text, yPos, def, cb)
     btn.TextSize = 13
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
     local st = def
-    btn.MouseButton1Click:Connect(function() st = not st btn.Text = text .. (st and ": ВКЛ" or ": ВЫКЛ") btn.BackgroundColor3 = st and Color3.fromRGB(46, 139, 87) or Color3.fromRGB(45, 48, 60) cb(st) end)
+    btn.MouseButton1Click:Connect(function()
+        st = not st
+        btn.Text = text .. (st and ": ВКЛ" or ": ВЫКЛ")
+        btn.BackgroundColor3 = st and Color3.fromRGB(46, 139, 87) or Color3.fromRGB(45, 48, 60)
+        cb(st)
+    end)
 end
 
 local function createStepper(text, yPos, minV, maxV, step, def, cb)
@@ -66,6 +86,7 @@ local function createStepper(text, yPos, minV, maxV, step, def, cb)
     lbl.Font = Enum.Font.Gotham
     lbl.TextSize = 13
     lbl.TextXAlignment = Enum.TextXAlignment.Left
+
     local mBtn = Instance.new("TextButton", box)
     mBtn.Size = UDim2.new(0, 28, 0, 24)
     mBtn.Position = UDim2.new(0.68, 0, 0.12, 0)
@@ -73,6 +94,7 @@ local function createStepper(text, yPos, minV, maxV, step, def, cb)
     mBtn.Text = "-"
     mBtn.TextColor3 = Color3.new(1, 1, 1)
     mBtn.Font = Enum.Font.GothamBold
+
     local pBtn = Instance.new("TextButton", box)
     pBtn.Size = UDim2.new(0, 28, 0, 24)
     pBtn.Position = UDim2.new(0.83, 0, 0.12, 0)
@@ -80,13 +102,33 @@ local function createStepper(text, yPos, minV, maxV, step, def, cb)
     pBtn.Text = "+"
     pBtn.TextColor3 = Color3.new(1, 1, 1)
     pBtn.Font = Enum.Font.GothamBold
-    mBtn.MouseButton1Click:Connect(function() val = math.max(minV, val - step) lbl.Text = text .. ": " .. val cb(val) end)
-    pBtn.MouseButton1Click:Connect(function() val = math.min(maxV, val + step) lbl.Text = text .. ": " .. val cb(val) end)
+
+    mBtn.MouseButton1Click:Connect(function()
+        val = math.max(minV, val - step)
+        lbl.Text = text .. ": " .. val
+        cb(val)
+    end)
+    pBtn.MouseButton1Click:Connect(function()
+        val = math.min(maxV, val + step)
+        lbl.Text = text .. ": " .. val
+        cb(val)
+    end)
 end
 
-createToggle("Авто-фарм поля", 42, false, function(v) Settings.AutoFarm = v if v and not Settings.AnchorPos and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then Settings.AnchorPos = LocalPlayer.Character.HumanoidRootPart.Position end end)
-createToggle("Авто-копание (AutoDig)", 82, false, function(v) Settings.AutoDig = v end)
-createToggle("Авто-сдача в улей", 122, true, function(v) Settings.AutoConvert = v end)
+createToggle("Авто-фарм поля", 42, false, function(v)
+    Settings.AutoFarm = v
+    if v and not Settings.AnchorPos and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+        Settings.AnchorPos = LocalPlayer.Character.HumanoidRootPart.Position
+    end
+end)
+
+createToggle("Авто-копание (AutoDig)", 82, false, function(v)
+    Settings.AutoDig = v
+end)
+
+createToggle("Авто-сдача в улей", 122, true, function(v)
+    Settings.AutoConvert = v
+end)
 
 local AnchorBtn = Instance.new("TextButton", MainFrame)
 AnchorBtn.Size = UDim2.new(0.9, 0, 0, 32)
@@ -97,10 +139,26 @@ AnchorBtn.TextColor3 = Color3.new(1, 1, 1)
 AnchorBtn.Font = Enum.Font.GothamSemibold
 AnchorBtn.TextSize = 13
 Instance.new("UICorner", AnchorBtn).CornerRadius = UDim.new(0, 6)
-AnchorBtn.MouseButton1Click:Connect(function() if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then Settings.AnchorPos = LocalPlayer.Character.HumanoidRootPart.Position AnchorBtn.Text = "Центр поля сохранен!" task.delay(1.5, function() if AnchorBtn then AnchorBtn.Text = "Задать центр поля (Здесь)" end end) end end)
 
-createStepper("Скорость", 202, 16, 75, 4, Settings.WalkSpeed, function(v) Settings.WalkSpeed = v end)
-createStepper("Радиус поля", 242, 20, 120, 5, Settings.CollectRadius, function(v) Settings.CollectRadius = v end)
+AnchorBtn.MouseButton1Click:Connect(function()
+    if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+        Settings.AnchorPos = LocalPlayer.Character.HumanoidRootPart.Position
+        AnchorBtn.Text = "Центр поля сохранен!"
+        task.delay(1.5, function()
+            if AnchorBtn then
+                AnchorBtn.Text = "Задать центр поля (Здесь)"
+            end
+        end)
+    end
+end)
+
+createStepper("Скорость", 202, 16, 75, 4, Settings.WalkSpeed, function(v)
+    Settings.WalkSpeed = v
+end)
+
+createStepper("Радиус поля", 242, 20, 120, 5, Settings.CollectRadius, function(v)
+    Settings.CollectRadius = v
+end)
 
 local StatusLbl = Instance.new("TextLabel", MainFrame)
 StatusLbl.Size = UDim2.new(0.9, 0, 0, 22)
@@ -120,9 +178,20 @@ CloseBtn.TextColor3 = Color3.new(1, 1, 1)
 CloseBtn.Font = Enum.Font.GothamBold
 CloseBtn.TextSize = 13
 Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
-CloseBtn.MouseButton1Click:Connect(function() ScriptRunning = false Settings.AutoFarm = false Settings.AutoDig = false ScreenGui:Destroy() end)
 
-UserInputService.InputBegan:Connect(function(inp, gp) if not gp and inp.KeyCode == Enum.KeyCode.RightShift then Settings.MenuVisible = not Settings.MenuVisible MainFrame.Visible = Settings.MenuVisible end end)
+CloseBtn.MouseButton1Click:Connect(function()
+    ScriptRunning = false
+    Settings.AutoFarm = false
+    Settings.AutoDig = false
+    ScreenGui:Destroy()
+end)
+
+UserInputService.InputBegan:Connect(function(inp, gp)
+    if not gp and inp.KeyCode == Enum.KeyCode.RightShift then
+        Settings.MenuVisible = not Settings.MenuVisible
+        MainFrame.Visible = Settings.MenuVisible
+    end
+end)
 
 local function getHivePos()
     local hives = workspace:FindFirstChild("Honeycombs")
@@ -130,8 +199,12 @@ local function getHivePos()
     for _, h in ipairs(hives:GetChildren()) do
         local o = h:FindFirstChild("Owner")
         if o and (o.Value == LocalPlayer or tostring(o.Value) == LocalPlayer.Name) then
-            if h:FindFirstChild("SpawnPos") then return h.SpawnPos.Value.Position + Vector3.new(0, 2, 0) end
-            if h.PrimaryPart then return h.PrimaryPart.Position + Vector3.new(0, 2, 5) end
+            if h:FindFirstChild("SpawnPos") then
+                return h.SpawnPos.Value.Position + Vector3.new(0, 2, 0)
+            end
+            if h.PrimaryPart then
+                return h.PrimaryPart.Position + Vector3.new(0, 2, 5)
+            end
         end
     end
 end
@@ -143,24 +216,36 @@ local function getNearestToken(root)
     for _, it in ipairs(col:GetChildren()) do
         if it:IsA("BasePart") and it.Transparency < 0.7 and (it.Position - center).Magnitude <= Settings.CollectRadius then
             local d = (it.Position - root.Position).Magnitude
-            if d < short then short, near = d, it end
+            if d < short then
+                short, near = d, it
+            end
         end
     end
     return near
 end
 
+-- ЦИКЛ АВТО-КОПАНИЯ
 task.spawn(function()
     local ev = ReplicatedStorage:FindFirstChild("Events")
     local tc = ev and ev:FindFirstChild("ToolCollect")
     while ScriptRunning do
         if Settings.AutoDig and not IsConverting then
-            pcall(function() VirtualInputManager:SendMouseButtonEvent(400, 400, 0, true, game, 1) task.wait(0.05) VirtualInputManager:SendMouseButtonEvent(400, 400, 0, false, game, 1) end)
-            if tc then pcall(function() tc:FireServer() end) end
+            pcall(function()
+                VirtualInputManager:SendMouseButtonEvent(400, 400, 0, true, game, 1)
+                task.wait(0.05)
+                VirtualInputManager:SendMouseButtonEvent(400, 400, 0, false, game, 1)
+            end)
+            if tc then
+                pcall(function()
+                    tc:FireServer()
+                end)
+            end
         end
         task.wait(0.15)
     end
 end)
 
+-- ЦИКЛ АВТО-ФАРМА И КОНВЕРТАЦИИ (ИСПРАВЛЕННЫЙ)
 task.spawn(function()
     local ev = ReplicatedStorage:FindFirstChild("Events")
     local hCmd = ev and ev:FindFirstChild("PlayerHiveCommand")
@@ -169,18 +254,31 @@ task.spawn(function()
         local hum, root = ch and ch:FindFirstChild("Humanoid"), ch and ch:FindFirstChild("HumanoidRootPart")
         local st = LocalPlayer:FindFirstChild("CoreStats")
         local pol, cap, hon = st and st:FindFirstChild("Pollen"), st and st:FindFirstChild("Capacity"), st and st:FindFirstChild("Honey")
+        
         if hum and root and Settings.AutoFarm then
             hum.WalkSpeed = Settings.WalkSpeed
+            
             if Settings.AutoConvert and pol and cap and cap.Value > 0 and pol.Value >= (cap.Value * 0.98) then
                 IsConverting = true
                 local sHon, pConv, hPos = (hon and hon.Value or 0), pol.Value, getHivePos()
                 if hPos then
                     root.CFrame = CFrame.new(hPos)
                     task.wait(0.8)
-                    if hCmd then pcall(function() hCmd:FireServer("ToggleHoneyMaking") end) end
+                    if hCmd then
+                        pcall(function()
+                            hCmd:FireServer("ToggleHoneyMaking")
+                        end)
+                    end
                     while ScriptRunning and Settings.AutoFarm and pol.Value > 0 do
                         StatusLbl.Text = "Статус: Пыльца: " .. math.floor(pol.Value)
-                        if (root.Position - hPos).Magnitude > 10 then root.CFrame = CFrame.new(hPos) if hCmd then pcall(function() hCmd:FireServer("ToggleHoneyMaking") end) end end
+                        if (root.Position - hPos).Magnitude > 10 then
+                            root.CFrame = CFrame.new(hPos)
+                            if hCmd then
+                                pcall(function()
+                                    hCmd:FireServer("ToggleHoneyMaking")
+                                end)
+                            end
+                        end
                         task.wait(0.5)
                     end
                     if hon then
@@ -191,3 +289,25 @@ task.spawn(function()
                             wt = wt + 0.5
                         end
                     end
+                end
+                IsConverting = false
+            end
+            
+            -- Поиск токенов и движение к ним
+            local token = getNearestToken(root)
+            if token then
+                hum:MoveTo(token.Position)
+                StatusLbl.Text = "Статус: Сбор токенов"
+                task.wait(0.15)
+            else
+                local center = Settings.AnchorPos or root.Position
+                local randomOffset = Vector3.new(math.random(-18, 18), 0, math.random(-18, 18))
+                hum:MoveTo(center + randomOffset)
+                StatusLbl.Text = "Статус: Патрулирование"
+                task.wait(0.8)
+            end
+        else
+            task.wait(0.5)
+        end
+    end
+end)
