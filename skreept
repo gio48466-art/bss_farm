@@ -1,4 +1,4 @@
--- BSS AutoFarm v8.0 (Easy UI + Potato Graphics)
+-- BSS AutoFarm v8.1 (Smart MoveTo + Quest Fix + Status)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -21,9 +21,11 @@ local Settings = {
     TargetQuestNPC = "Mother Bear",
     AnchorPos = nil,
     MenuVisible = true,
-    PotatoMode = false -- Режим слабой графики
+    PotatoMode = false
 }
 local IsConverting, ScriptRunning = false, true
+local lastQuestTime = 0
+local questInterval = 60 -- Раз в 60 секунд проверяем квесты
 
 local ok, uiParent = pcall(function() return gethui and gethui() or CoreGui end)
 if not ok or not uiParent then uiParent = LocalPlayer:WaitForChild("PlayerGui") end
@@ -35,8 +37,8 @@ ScreenGui.ResetOnSpawn = false
 
 -- УВЕЛИЧЕННЫЙ ИНТЕРФЕЙС
 local MainFrame = Instance.new("Frame", ScreenGui)
-MainFrame.Size = UDim2.new(0, 320, 0, 600) 
-MainFrame.Position = UDim2.new(0.5, -160, 0.2, 0)
+MainFrame.Size = UDim2.new(0, 320, 0, 630) 
+MainFrame.Position = UDim2.new(0.5, -160, 0.15, 0)
 MainFrame.BackgroundColor3 = Color3.fromRGB(26, 28, 36)
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
@@ -46,27 +48,41 @@ Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
 local Title = Instance.new("TextLabel", MainFrame)
 Title.Size = UDim2.new(1, 0, 0, 40)
 Title.BackgroundColor3 = Color3.fromRGB(36, 39, 50)
-Title.Text = " BSS AutoFarm v8.0 [RightShift]"
+Title.Text = " BSS AutoFarm v8.1 [RightShift]"
 Title.TextColor3 = Color3.fromRGB(255, 215, 0)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 15
 Title.TextXAlignment = Enum.TextXAlignment.Left
 Instance.new("UICorner", Title).CornerRadius = UDim.new(0, 8)
 
+-- СТАТУС БАР (Показывает, что делает скрипт)
+local StatusBar = Instance.new("TextLabel", MainFrame)
+StatusBar.Size = UDim2.new(1, 0, 0, 25)
+StatusBar.Position = UDim2.new(0, 0, 1, -25)
+StatusBar.BackgroundColor3 = Color3.fromRGB(36, 39, 50)
+StatusBar.Text = "Статус: Ожидание..."
+StatusBar.TextColor3 = Color3.fromRGB(0, 255, 128)
+StatusBar.Font = Enum.Font.GothamSemibold
+StatusBar.TextSize = 12
+Instance.new("UICorner", StatusBar).CornerRadius = UDim.new(0, 8)
+
 local Scroll = Instance.new("ScrollingFrame", MainFrame)
-Scroll.Size = UDim2.new(1, 0, 1, -40)
+Scroll.Size = UDim2.new(1, 0, 1, -65)
 Scroll.Position = UDim2.new(0, 0, 0, 40)
 Scroll.BackgroundTransparency = 1
-Scroll.ScrollBarThickness = 6 -- Утолстили скроллбар
+Scroll.ScrollBarThickness = 6
 Scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
 local UIList = Instance.new("UIListLayout", Scroll)
-UIList.Padding = UDim.new(0, 8) -- Большие отступы между кнопками
+UIList.Padding = UDim.new(0, 8)
 UIList.SortOrder = Enum.SortOrder.LayoutOrder
 
--- УВЕЛИЧЕННЫЕ ФУНКЦИИ СОЗДАНИЯ ЭЛЕМЕНТОВ
+local function UpdateStatus(text)
+    StatusBar.Text = "Статус: " .. text
+end
+
 local function createToggle(text, def, cb)
     local btn = Instance.new("TextButton", Scroll)
-    btn.Size = UDim2.new(0.92, 0, 0, 40) -- Высота 40 пикселей (легко попасть)
+    btn.Size = UDim2.new(0.92, 0, 0, 40)
     btn.BackgroundColor3 = def and Color3.fromRGB(46, 139, 87) or Color3.fromRGB(45, 48, 60)
     btn.Text = text .. (def and ": ВКЛ" or ": ВЫКЛ")
     btn.TextColor3 = Color3.fromRGB(230, 230, 230)
@@ -99,7 +115,7 @@ local function createStepper(text, minV, maxV, step, def, cb)
     lbl.TextXAlignment = Enum.TextXAlignment.Left
 
     local mBtn = Instance.new("TextButton", box)
-    mBtn.Size = UDim2.new(0, 35, 0, 30) -- Крупные кнопки +/-
+    mBtn.Size = UDim2.new(0, 35, 0, 30)
     mBtn.Position = UDim2.new(0.7, 0, 0.12, 0)
     mBtn.BackgroundColor3 = Color3.fromRGB(60, 64, 80)
     mBtn.Text = "-"
@@ -128,7 +144,6 @@ local function createStepper(text, minV, maxV, step, def, cb)
     end)
 end
 
--- СПИСКИ (Легко нажимать)
 local function createList(title, items, default, callback)
     local lbl = Instance.new("TextLabel", Scroll)
     lbl.Size = UDim2.new(0.92, 0, 0, 22)
@@ -151,7 +166,7 @@ local function createList(title, items, default, callback)
     local btns = {}
     for _, name in ipairs(items) do
         local btn = Instance.new("TextButton", frame)
-        btn.Size = UDim2.new(1, -8, 0, 28) -- Высота 28
+        btn.Size = UDim2.new(1, -8, 0, 28)
         btn.BackgroundColor3 = (name == default) and Color3.fromRGB(52, 85, 138) or Color3.fromRGB(45, 48, 60)
         btn.Text = name
         btn.TextColor3 = Color3.new(1, 1, 1)
@@ -171,34 +186,22 @@ local function createList(title, items, default, callback)
     end)
 end
 
--- ============================================================
--- ЛОГИКА ГРАФИКИ (POTATO MODE)
--- ============================================================
+-- ГРАФИКА
 local particleConn
-
 local function applyPotatoGraphics(enable)
     Settings.PotatoMode = enable
     if enable then
-        -- Максимально душим графику
         Lighting.GlobalShadows = false
         Lighting.FogEnd = 9e9
         Lighting.Brightness = 1
         Lighting.EnvironmentDiffuseScale = 0
         Lighting.EnvironmentSpecularScale = 0
-        
-        -- Отключаем частицы
         for _, v in pairs(workspace:GetDescendants()) do
             if v:IsA("ParticleEmitter") or v:IsA("Smoke") or v:IsA("Fire") or v:IsA("Sparkles") or v:IsA("Trail") then
                 v.Enabled = false
             end
         end
-        
-        -- Ставим самый низкий уровень графики в настройках Roblox
-        pcall(function()
-            UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.QualityLevel1
-        end)
-        
-        -- Убираем воду/волны
+        pcall(function() UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.QualityLevel1 end)
         pcall(function()
             local terrain = workspace:FindFirstChildOfClass("Terrain")
             if terrain then
@@ -208,8 +211,6 @@ local function applyPotatoGraphics(enable)
                 terrain.WaterTransparency = 1
             end
         end)
-
-        -- Слушаем появление новых частиц и сразу их убиваем
         if not particleConn then
             particleConn = workspace.DescendantAdded:Connect(function(v)
                 if Settings.PotatoMode and (v:IsA("ParticleEmitter") or v:IsA("Smoke") or v:IsA("Fire") or v:IsA("Trail")) then
@@ -218,25 +219,15 @@ local function applyPotatoGraphics(enable)
             end)
         end
     else
-        -- Возвращаем стандартные настройки
         Lighting.GlobalShadows = true
         Lighting.FogEnd = 1000
         Lighting.Brightness = 2
-        pcall(function()
-            UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.Automatic
-        end)
-        if particleConn then
-            particleConn:Disconnect()
-            particleConn = nil
-        end
+        pcall(function() UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.Automatic end)
+        if particleConn then particleConn:Disconnect(); particleConn = nil end
     end
 end
 
--- ============================================================
--- СБОРКА ИНТЕРФЕЙСА
--- ============================================================
-
--- 1. Производительность
+-- СБОРКА UI
 local perfLabel = Instance.new("TextLabel", Scroll)
 perfLabel.Size = UDim2.new(0.92, 0, 0, 22)
 perfLabel.BackgroundTransparency = 1
@@ -245,10 +236,8 @@ perfLabel.TextColor3 = Color3.fromRGB(255, 100, 100)
 perfLabel.Font = Enum.Font.GothamBold
 perfLabel.TextSize = 14
 perfLabel.TextXAlignment = Enum.TextXAlignment.Left
-
 createToggle("Potato Graphics (Макс. FPS)", false, function(v) applyPotatoGraphics(v) end)
 
--- 2. Автоматизация
 local autoLabel = Instance.new("TextLabel", Scroll)
 autoLabel.Size = UDim2.new(0.92, 0, 0, 22)
 autoLabel.BackgroundTransparency = 1
@@ -264,8 +253,6 @@ createToggle("Авто-сдача в улей", true, function(v) Settings.AutoC
 createToggle("Noclip (Сквозь стены)", false, function(v) Settings.Noclip = v end)
 createToggle("Собирать ВСЕ токены", true, function(v) Settings.CollectAllTokens = v end)
 createStepper("Скорость (Max 200)", 16, 200, 10, Settings.WalkSpeed, function(v) Settings.WalkSpeed = v end)
-
--- 3. Квесты и Поля
 createToggle("Авто-квесты", false, function(v) Settings.AutoQuest = v end)
 
 createList("Выбор NPC для квестов:", 
@@ -284,7 +271,6 @@ createList("Выбор поля:",
     end
 )
 
--- Кнопка стоп
 local CloseBtn = Instance.new("TextButton", Scroll)
 CloseBtn.Size = UDim2.new(0.92, 0, 0, 40)
 CloseBtn.BackgroundColor3 = Color3.fromRGB(165, 42, 42)
@@ -310,9 +296,6 @@ UserInputService.InputBegan:Connect(function(inp, gp)
     end
 end)
 
--- ============================================================
--- NOCLIP
--- ============================================================
 RunService.Stepped:Connect(function()
     if Settings.Noclip and LocalPlayer.Character then
         for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
@@ -322,8 +305,33 @@ RunService.Stepped:Connect(function()
 end)
 
 -- ============================================================
--- ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ (ФАРМ)
+-- УМНЫЕ ФУНКЦИИ ПЕРЕДВИЖЕНИЯ И ПОИСКА
 -- ============================================================
+local function moveToTarget(targetPos, timeout)
+    local startTime = tick()
+    local ch = LocalPlayer.Character
+    local hum, root = ch and ch:FindFirstChild("Humanoid"), ch and ch:FindFirstChild("HumanoidRootPart")
+    if not hum or not root then return false end
+    
+    hum:MoveTo(targetPos)
+    while tick() - startTime < (timeout or 10) do
+        if not ScriptRunning or not Settings.AutoFarm or not LocalPlayer.Character then return false end
+        ch = LocalPlayer.Character
+        root = ch and ch:FindFirstChild("HumanoidRootPart")
+        if not root then return false end
+        
+        -- Если дошли (ближе 8 стадов)
+        if (root.Position - targetPos).Magnitude < 8 then
+            hum:MoveTo(root.Position) -- Стоп
+            return true
+        end
+        
+        hum:MoveTo(targetPos) -- Обновляем команду (лечит от таймаута 8 сек)
+        task.wait(0.2)
+    end
+    return false
+end
+
 local function getHivePos()
     local hives = workspace:FindFirstChild("Honeycombs")
     if not hives then return nil end
@@ -341,7 +349,7 @@ local function getNearestToken(root)
     if not col then return nil end
     local near, short = nil, math.huge
     for _, it in ipairs(col:GetChildren()) do
-        if it:IsA("BasePart") and it.Transparency < 0.7 then
+        if it:IsA("BasePart") and it.Transparency < 0.9 then
             if Settings.CollectAllTokens or (Settings.AnchorPos and (it.Position - Settings.AnchorPos).Magnitude <= Settings.CollectRadius) then
                 local d = (it.Position - root.Position).Magnitude
                 if d < short then short, near = d, it end
@@ -367,16 +375,22 @@ end
 local function acceptQuestFromNPC(npc)
     local prompt = npc:FindFirstChildWhichIsA("ProximityPrompt", true)
     if prompt then
-        pcall(function()
-            prompt:InputHoldBegin()
-            task.wait(prompt.HoldDuration + 0.1)
-            prompt:InputHoldEnd()
-        end)
+        if fireproximityprompt then
+            pcall(function() fireproximityprompt(prompt) end)
+        else
+            pcall(function()
+                prompt:InputHoldBegin()
+                task.wait(prompt.HoldDuration + 0.1)
+                prompt:InputHoldEnd()
+            end)
+        end
         task.wait(1.5)
     end
 end
 
--- ЦИКЛ АВТО-КОПАНИЯ
+-- ============================================================
+-- ЦИКЛЫ
+-- ============================================================
 task.spawn(function()
     local ev = ReplicatedStorage:FindFirstChild("Events")
     local tc = ev and ev:FindFirstChild("ToolCollect")
@@ -393,7 +407,6 @@ task.spawn(function()
     end
 end)
 
--- ГЛАВНЫЙ ЦИКЛ
 task.spawn(function()
     local ev = ReplicatedStorage:FindFirstChild("Events")
     local hCmd = ev and ev:FindFirstChild("PlayerHiveCommand")
@@ -403,53 +416,60 @@ task.spawn(function()
         local st = LocalPlayer:FindFirstChild("CoreStats")
         local pol, cap = st and st:FindFirstChild("Pollen"), st and st:FindFirstChild("Capacity")
         
-        if hum and root then
+        if hum and root and Settings.AutoFarm then
             if hum.WalkSpeed ~= Settings.WalkSpeed then hum.WalkSpeed = Settings.WalkSpeed end
             
-            if Settings.AutoFarm then
-                if Settings.AutoConvert and pol and cap and cap.Value > 0 and pol.Value >= (cap.Value * 0.98) then
-                    IsConverting = true
-                    local hPos = getHivePos()
-                    if hPos then
-                        hum:MoveTo(hPos)
-                        while ScriptRunning and Settings.AutoFarm and (root.Position - hPos).Magnitude > 10 do
-                            hum:MoveTo(hPos)
-                            task.wait(0.2)
-                        end
-                        if hCmd then pcall(function() hCmd:FireServer("ToggleHoneyMaking") end) end
-                        while ScriptRunning and Settings.AutoFarm and pol.Value > 0 do
-                            task.wait(0.5)
-                        end
-                    end
-                    IsConverting = false
-                elseif Settings.AutoQuest then
-                    local npc, npcPos = getQuestNPC()
-                    if npc and npcPos then
-                        hum:MoveTo(npcPos)
-                        while ScriptRunning and Settings.AutoQuest and (root.Position - npcPos).Magnitude > 10 do
-                            hum:MoveTo(npcPos)
-                            task.wait(0.2)
-                        end
-                        if (root.Position - npcPos).Magnitude <= 10 then acceptQuestFromNPC(npc) end
-                    else
-                        task.wait(1)
+            -- Если поле не выбрано (AnchorPos пустой), берем текущую позицию
+            if not Settings.AnchorPos then Settings.AnchorPos = root.Position end
+
+            -- 1. СБРОС МЕДА
+            if Settings.AutoConvert and pol and cap and cap.Value > 0 and pol.Value >= (cap.Value * 0.98) then
+                IsConverting = true
+                local hPos = getHivePos()
+                if hPos then
+                    UpdateStatus("Бегу к улью для сдачи...")
+                    moveToTarget(hPos, 15)
+                    if hCmd then pcall(function() hCmd:FireServer("ToggleHoneyMaking") end) end
+                    UpdateStatus("Сдаю мед...")
+                    while ScriptRunning and Settings.AutoFarm and pol.Value > 0 do task.wait(0.5) end
+                end
+                IsConverting = false
+            
+            -- 2. АВТО-КВЕСТЫ (Раз в 60 секунд)
+            elseif Settings.AutoQuest and (tick() - lastQuestTime > questInterval) then
+                local npc, npcPos = getQuestNPC()
+                if npc and npcPos then
+                    UpdateStatus("Иду к NPC: " .. Settings.TargetQuestNPC)
+                    if moveToTarget(npcPos, 15) then
+                        UpdateStatus("Беру квест у " .. Settings.TargetQuestNPC)
+                        acceptQuestFromNPC(npc)
+                        lastQuestTime = tick()
                     end
                 else
-                    local token = getNearestToken(root)
-                    if token then
-                        hum:MoveTo(token.Position)
-                        task.wait(0.1)
+                    UpdateStatus("NPC не найден, жду...")
+                    task.wait(2)
+                end
+                
+            -- 3. ФАРМ ТОКЕНОВ И ПОЛЯ
+            else
+                local token = getNearestToken(root)
+                if token then
+                    UpdateStatus("Лечу к токену...")
+                    moveToTarget(token.Position, 5)
+                else
+                    if Settings.AnchorPos then
+                        local randomOffset = Vector3.new(math.random(-18, 18), 0, math.random(-18, 18))
+                        UpdateStatus("Патрулирую поле: " .. Settings.SelectedField)
+                        moveToTarget(Settings.AnchorPos + randomOffset, 4)
                     else
-                        if Settings.AnchorPos then
-                            local randomOffset = Vector3.new(math.random(-18, 18), 0, math.random(-18, 18))
-                            hum:MoveTo(Settings.AnchorPos + randomOffset)
-                            task.wait(0.5)
-                        else
-                            task.wait(0.5)
-                        end
+                        UpdateStatus("Ошибка: Поле не выбрано!")
+                        task.wait(1)
                     end
                 end
             end
+        else
+            UpdateStatus("Авто-фарм выключен")
+            task.wait(0.5)
         end
         task.wait(0.1)
     end
