@@ -1,4 +1,4 @@
--- BSS AutoFarm v15.0 (Modern UI + Integrated Shop + Smart Pathfinding)
+-- BSS AutoFarm v16.0 (Smooth Flight + Modern UI + Integrated Shop)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -6,13 +6,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local Lighting = game:GetService("Lighting")
-local PathfindingService = game:GetService("PathfindingService")
 local LocalPlayer = Players.LocalPlayer
 
 local Settings = {
     AutoFarm = false, AutoDig = false, AutoConvert = true, 
     AutoQuest = false, AutoAcceptQuest = true, AutoTurnInQuest = true,
-    Noclip = false, WalkSpeed = 80, SelectedField = "Sunflower Field",
+    Noclip = false, WalkSpeed = 80, FlySpeed = 40, -- Новая настройка: скорость полета
+    SelectedField = "Sunflower Field",
     TargetQuestNPC = "Mother Bear", FieldCenter = nil, FieldSize = nil,
     MenuVisible = true, PotatoMode = false,
     WalkTokens = true, TpTokens = false, IgnoreTokenName = "",
@@ -39,21 +39,19 @@ ScreenGui.Name = "BSS_ModernUI"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.Parent = uiParent
 
--- Главное окно
 local MainFrame = Instance.new("Frame", ScreenGui)
 MainFrame.Size = UDim2.new(0, 420, 0, 480) 
 MainFrame.Position = UDim2.new(0.5, -210, 0.2, 0)
-MainFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 22) -- Темный фон
+MainFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
 MainFrame.Draggable = true
 Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 10)
 
 local UIStroke = Instance.new("UIStroke", MainFrame)
-UIStroke.Color = Color3.fromRGB(60, 60, 75) -- Серая обводка
+UIStroke.Color = Color3.fromRGB(60, 60, 75)
 UIStroke.Thickness = 1
 
--- Заголовок
 local TitleBar = Instance.new("Frame", MainFrame)
 TitleBar.Size = UDim2.new(1, 0, 0, 40)
 TitleBar.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
@@ -64,13 +62,12 @@ local Title = Instance.new("TextLabel", TitleBar)
 Title.Size = UDim2.new(1, -20, 1, 0)
 Title.Position = UDim2.new(0, 15, 0, 0)
 Title.BackgroundTransparency = 1
-Title.Text = "BSS MODERN HUB [v15]"
+Title.Text = "BSS SMOOTH FLIGHT [v16]"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
 Title.TextXAlignment = Enum.TextXAlignment.Left
 
--- Статус-бар
 local StatusBar = Instance.new("Frame", MainFrame)
 StatusBar.Size = UDim2.new(1, -20, 0, 24)
 StatusBar.Position = UDim2.new(0, 10, 1, -32)
@@ -82,11 +79,10 @@ local StatusText = Instance.new("TextLabel", StatusBar)
 StatusText.Size = UDim2.new(1, 0, 1, 0)
 StatusText.BackgroundTransparency = 1
 StatusText.Text = "Статус: Ожидание..."
-StatusText.TextColor3 = Color3.fromRGB(130, 80, 255) -- Неоновый фиолетовый
+StatusText.TextColor3 = Color3.fromRGB(130, 80, 255)
 StatusText.Font = Enum.Font.GothamSemibold
 StatusText.TextSize = 12
 
--- Панель вкладок
 local TabBar = Instance.new("Frame", MainFrame)
 TabBar.Size = UDim2.new(1, -20, 0, 35)
 TabBar.Position = UDim2.new(0, 10, 0, 50)
@@ -94,14 +90,12 @@ TabBar.BackgroundTransparency = 1
 local TabLayout = Instance.new("UIListLayout", TabBar)
 TabLayout.FillDirection = Enum.FillDirection.Horizontal
 TabLayout.Padding = UDim.new(0, 5)
-TabLayout.SortOrder = Enum.SortOrder.LayoutOrder
 
 local ContentArea = Instance.new("Frame", MainFrame)
 ContentArea.Size = UDim2.new(1, -20, 1, -120)
 ContentArea.Position = UDim2.new(0, 10, 0, 90)
 ContentArea.BackgroundTransparency = 1
 
--- Функции создания элементов
 local function CreateTabBtn(name, order)
     local btn = Instance.new("TextButton", TabBar)
     btn.Size = UDim2.new(0.19, 0, 1, 0)
@@ -140,11 +134,11 @@ local tabs, pages = {Tab1, Tab2, Tab3, Tab4, Tab5}, {Page1, Page2, Page3, Page4,
 local function SwitchTab(index)
     for i = 1, 5 do
         if i == index then
-            tabs[i].BackgroundColor3 = Color3.fromRGB(130, 80, 255) -- Активный цвет (Фиолетовый)
+            tabs[i].BackgroundColor3 = Color3.fromRGB(130, 80, 255)
             tabs[i].TextColor3 = Color3.fromRGB(255, 255, 255)
             pages[i].Visible = true
         else
-            tabs[i].BackgroundColor3 = Color3.fromRGB(35, 35, 45) -- Неактивный цвет
+            tabs[i].BackgroundColor3 = Color3.fromRGB(35, 35, 45)
             tabs[i].TextColor3 = Color3.fromRGB(150, 150, 160)
             pages[i].Visible = false
         end
@@ -157,7 +151,6 @@ Tab4.MouseButton1Click:Connect(function() SwitchTab(4) end)
 Tab5.MouseButton1Click:Connect(function() SwitchTab(5) end)
 SwitchTab(1)
 
--- Элементы управления
 local function createToggle(parent, text, def, cb)
     local btn = Instance.new("TextButton", parent)
     btn.Size = UDim2.new(0.95, 0, 0, 38)
@@ -259,7 +252,6 @@ end
 -- ============================================================
 -- ЗАПОЛНЕНИЕ ВКЛАДОК
 -- ============================================================
--- Вкладка 1: Farm
 createToggle(Page1, "Auto Farm", false, function(v) 
     Settings.AutoFarm = v 
     if v and (not Settings.FieldCenter or not Settings.FieldSize) then
@@ -279,10 +271,9 @@ end)
 createToggle(Page1, "Auto Dig", false, function(v) Settings.AutoDig = v end)
 createToggle(Page1, "Auto Convert", true, function(v) Settings.AutoConvert = v end)
 createToggle(Page1, "Noclip (No Walls)", false, function(v) Settings.Noclip = v end)
-createStepper(Page1, "Speed", 16, 200, 10, Settings.WalkSpeed, function(v) Settings.WalkSpeed = v end)
+createStepper(Page1, "Fly Speed", 10, 100, 5, Settings.FlySpeed, function(v) Settings.FlySpeed = v end)
 createStepper(Page1, "Convert Delay (sec)", 2, 30, 1, Settings.ConvertDelay, function(v) Settings.ConvertDelay = v end)
 
--- Вкладка 2: Fields
 createDropdown(Page2, "Select Field:", 
     {"Sunflower Field", "Dandelion Field", "Mushroom Field", "Blue Flower Field", "Clover Field", "Bamboo Field", "Pine Tree Forest", "Strawberry Field", "Rose Field", "Cactus Field", "Pumpkin Patch", "Pineapple Patch", "Pepper Patch", "Mountain Top Field", "Coconut Field", "Spider Field"}, 
     Settings.SelectedField, 
@@ -296,7 +287,6 @@ createDropdown(Page2, "Select Field:",
     end
 )
 
--- Вкладка 3: Quests
 createToggle(Page3, "Auto Quests", false, function(v) Settings.AutoQuest = v end)
 createToggle(Page3, "Auto Accept Quest", true, function(v) Settings.AutoAcceptQuest = v end)
 createToggle(Page3, "Auto Turn In Quest", true, function(v) Settings.AutoTurnInQuest = v end)
@@ -307,16 +297,14 @@ createDropdown(Page3, "Select Quest NPC:",
     function(name) Settings.TargetQuestNPC = name end
 )
 
--- Вкладка 4: Shop (Авто-покупка)
 createToggle(Page4, "Auto Buy / Craft", false, function(v) Settings.AutoBuyEnabled = v end)
-createStepper(Page4, "Buy Check Interval (sec)", 5, 60, 5, 10, function(v) lastShopCheck = tick() - 10 + v end) -- хак для интервала
+createStepper(Page4, "Buy Check Interval (sec)", 5, 60, 5, 10, function(v) lastShopCheck = tick() - 10 + v end)
 createDropdown(Page4, "Select Item to Buy:", 
     {"Diamond Mask", "Bubble Mask", "Porcelain Dipper", "Petal Wand", "Petal Belt", "Pulsar", "Elite Barrel"}, 
     Settings.BuyTarget, 
     function(name) Settings.BuyTarget = name end
 )
 
--- Вкладка 5: Misc
 createToggle(Page5, "Walk Field Tokens", true, function(v) Settings.WalkTokens = v end)
 createToggle(Page5, "Teleport Outside Tokens", false, function(v) Settings.TpTokens = v end)
 createToggle(Page5, "ULTRA POTATO GRAPHICS", false, function(v) 
@@ -348,7 +336,6 @@ UserInputService.InputBegan:Connect(function(inp, gp)
     end
 end)
 
--- Безопасный Noclip (корпус не проваливается)
 RunService.Stepped:Connect(function()
     if Settings.Noclip and LocalPlayer.Character then
         for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
@@ -360,7 +347,60 @@ RunService.Stepped:Connect(function()
 end)
 
 -- ============================================================
--- ЛОГИКА ФАРМА
+-- 3. УМНЫЙ ПОЛЕТ (SMOOTH FLIGHT)
+-- ============================================================
+local function flyTo(targetPos, targetObj, timeout)
+    local startTime = tick()
+    local ch = LocalPlayer.Character
+    local hum = ch and ch:FindFirstChild("Humanoid")
+    local root = ch and ch:FindFirstChild("HumanoidRootPart")
+    if not hum or not root then return false end
+
+    local bv = Instance.new("BodyVelocity")
+    bv.Parent = root
+    bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+    bv.Velocity = Vector3.new(0, 0, 0)
+
+    while tick() - startTime < (timeout or 20) do
+        if not ScriptRunning or not Settings.AutoFarm then
+            bv:Destroy()
+            hum:MoveTo(root.Position)
+            return false
+        end
+        if targetObj and not targetObj.Parent then
+            bv:Destroy()
+            return true
+        end
+
+        ch = LocalPlayer.Character
+        hum = ch and ch:FindFirstChild("Humanoid")
+        root = ch and ch:FindFirstChild("HumanoidRootPart")
+        if not hum or not root then
+            if bv then bv:Destroy() end
+            return false
+        end
+
+        local dist = (root.Position - targetPos).Magnitude
+        if dist < 5 then
+            bv:Destroy()
+            hum:MoveTo(root.Position)
+            return true
+        end
+
+        -- Плавный полет к цели
+        local dir = (targetPos - root.Position).Unit
+        bv.Velocity = dir * Settings.FlySpeed
+
+        task.wait(0.1)
+    end
+
+    if bv then bv:Destroy() end
+    if hum and root then hum:MoveTo(root.Position) end
+    return false
+end
+
+-- ============================================================
+-- 4. ЛОГИКА ФАРМА
 -- ============================================================
 local function getHivePos()
     local hives = workspace:FindFirstChild("Honeycombs")
@@ -411,59 +451,6 @@ local function getTokens(root)
     return inside, outside
 end
 
--- Pathfinding Навигация
-local function smartNavigate(targetPos, targetObj, timeout)
-    local startTime = tick()
-    local ch = LocalPlayer.Character
-    local hum = ch and ch:FindFirstChild("Humanoid")
-    local root = ch and ch:FindFirstChild("HumanoidRootPart")
-    if not hum or not root then return false end
-
-    if (root.Position - targetPos).Magnitude < 15 then
-        hum:MoveTo(targetPos)
-        while tick() - startTime < (timeout or 5) do
-            if targetObj and not targetObj.Parent then return true end
-            if (root.Position - targetPos).Magnitude < 5 then return true end
-            task.wait(0.1)
-        end
-        return false
-    end
-
-    local path = PathfindingService:CreatePath({AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, AgentMaxSlope = 89})
-    local success = pcall(function() path:ComputeAsync(root.Position, targetPos) end)
-    
-    if success and path.Status == Enum.PathStatus.Success then
-        for _, wp in ipairs(path:GetWaypoints()) do
-            if not ScriptRunning or not Settings.AutoFarm then return false end
-            if targetObj and not targetObj.Parent then return true end
-            if tick() - startTime > (timeout or 15) then return false end
-
-            hum:MoveTo(wp.Position)
-            if wp.Action == Enum.PathWaypointAction.Jump then hum.Jump = true end
-
-            local wpStart = tick()
-            while tick() - wpStart < 2 do
-                if not ScriptRunning or not Settings.AutoFarm then return false end
-                if targetObj and not targetObj.Parent then return true end
-                if (root.Position - wp.Position).Magnitude < 4 then break end
-                local vel = root.AssemblyLinearVelocity
-                if vel.Magnitude < 1 then hum.Jump = true end
-                task.wait(0.1)
-            end
-        end
-        return true
-    else
-        hum:MoveTo(targetPos)
-        while tick() - startTime < (timeout or 10) do
-            if targetObj and not targetObj.Parent then return true end
-            if (root.Position - targetPos).Magnitude < 5 then return true end
-            if tick() - startTime > 2 and root.AssemblyLinearVelocity.Magnitude < 1 then hum.Jump = true end
-            task.wait(0.1)
-        end
-        return false
-    end
-end
-
 local function interactWithNPC(npc, npcPos)
     local ch = LocalPlayer.Character
     local hum, root = ch and ch:FindFirstChild("Humanoid"), ch and ch:FindFirstChild("HumanoidRootPart")
@@ -483,7 +470,7 @@ local function interactWithNPC(npc, npcPos)
 end
 
 -- ============================================================
--- ЛОГИКА МАГАЗИНА (УЛУЧШЕННЫЙ КЛИКЕР)
+-- 5. ЛОГИКА МАГАЗИНА
 -- ============================================================
 local ShopPrices = {
     ["Diamond Mask"] = 5000000000, ["Bubble Mask"] = 2500000000,
@@ -502,23 +489,20 @@ local function doShopLogic()
     local price = ShopPrices[targetItem] or 0
 
     if honey >= price then
-        StatusText.Text = "Status: Going to shop for " .. targetItem
+        StatusText.Text = "Status: Flying to shop for " .. targetItem
         local pos = ShopPos[targetItem]
         
-        -- Идем к магазину (используем умную навигацию)
-        if smartNavigate(pos, nil, 30) then
-            -- Взаимодействуем с промптом магазина, чтобы открыть меню
+        if flyTo(pos, nil, 30) then
             local shopModel = workspace:FindFirstChild("Blue HQ", true) or workspace:FindFirstChild("Mountain Top Shop", true) or workspace:FindFirstChild("Spirit Bear", true)
             if shopModel then
                 local prompt = shopModel:FindFirstChildWhichIsA("ProximityPrompt", true)
                 if prompt then
                     pcall(function() fireproximityprompt(prompt) end)
                     pcall(function() prompt:InputHoldBegin(); task.wait(0.2); prompt:InputHoldEnd() end)
-                    task.wait(1.5) -- Ждем открытия UI магазина
+                    task.wait(1.5)
                 end
             end
             
-            -- Ищем в интерфейсе кнопку покупки нужного предмета
             StatusText.Text = "Status: Trying to buy " .. targetItem
             local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
             local clicked = false
@@ -526,12 +510,10 @@ local function doShopLogic()
             for _, obj in pairs(playerGui:GetDescendants()) do
                 if obj:IsA("TextButton") and obj.Visible then
                     local text = obj.Text:lower()
-                    -- Если кнопка называется "buy" или "craft" или в ней есть название предмета
                     if text:find("buy") or text:find("craft") or text:find(targetItem:lower()) then
                         local absPos = obj.AbsolutePosition
                         local absSize = obj.AbsoluteSize
                         
-                        -- Физический клик
                         VirtualInputManager:SendMouseButtonEvent(absPos.X + absSize.X/2, absPos.Y + absSize.Y/2, 0, true, game, 1)
                         task.wait(0.1)
                         VirtualInputManager:SendMouseButtonEvent(absPos.X + absSize.X/2, absPos.Y + absSize.Y/2, 0, false, game, 1)
@@ -551,9 +533,8 @@ local function doShopLogic()
     end
 end
 
-
 -- ============================================================
--- ГЛАВНЫЕ ЦИКЛЫ
+-- 6. ГЛАВНЫЕ ЦИКЛЫ
 -- ============================================================
 task.spawn(function()
     local ev = ReplicatedStorage:FindFirstChild("Events")
@@ -582,7 +563,6 @@ task.spawn(function()
             local pol, cap = st and st:FindFirstChild("Pollen"), st and st:FindFirstChild("Capacity")
             
             if hum and root and Settings.AutoFarm then
-                if hum.WalkSpeed ~= Settings.WalkSpeed then hum.WalkSpeed = Settings.WalkSpeed end
                 local actionTaken = false
 
                 -- Конвертация
@@ -590,8 +570,8 @@ task.spawn(function()
                     IsConverting = true
                     local hPos = getHivePos()
                     if hPos then
-                        StatusText.Text = "Status: Going to Hive..."
-                        smartNavigate(hPos, nil, 20)
+                        StatusText.Text = "Status: Flying to Hive..."
+                        flyTo(hPos, nil, 20)
                         if hCmd then pcall(function() hCmd:FireServer("ToggleHoneyMaking") end) end
                         StatusText.Text = "Status: Converting..."
                         local startWait = tick()
@@ -617,8 +597,8 @@ task.spawn(function()
                         end
                     end
                     if npc and npcPos then
-                        StatusText.Text = "Status: Going to NPC..."
-                        if smartNavigate(npcPos, nil, 25) then
+                        StatusText.Text = "Status: Flying to NPC..."
+                        if flyTo(npcPos, nil, 25) then
                             interactWithNPC(npc, npcPos)
                             if Settings.AutoAcceptQuest then interactWithNPC(npc, npcPos) end
                             lastQuestCheck = tick()
@@ -640,19 +620,23 @@ task.spawn(function()
                     end
                     if not actionTaken and Settings.WalkTokens and insideToken then
                         local tPos = insideToken:IsA("BasePart") and insideToken.Position or insideToken.PrimaryPart.Position
-                        StatusText.Text = "Status: Collecting Token..."
-                        smartNavigate(tPos, insideToken, 8)
+                        StatusText.Text = "Status: Flying to Token..."
+                        flyTo(tPos, insideToken, 8)
                         actionTaken = true
                     end
                 end
 
-                -- Патруль поля
+                -- Патруль поля (плавный полет по случайным точкам)
                 if not actionTaken then
                     if Settings.FieldCenter and Settings.FieldSize then
                         local randX = Settings.FieldCenter.X + math.random(-(Settings.FieldSize.X/2 - 6), (Settings.FieldSize.X/2 - 6))
                         local randZ = Settings.FieldCenter.Z + math.random(-(Settings.FieldSize.Z/2 - 6), (Settings.FieldSize.Z/2 - 6))
-                        StatusText.Text = "Status: Farming " .. Settings.SelectedField
-                        smartNavigate(Vector3.new(randX, Settings.FieldCenter.Y, randZ), nil, 6)
+                        StatusText.Text = "Status: Flying over " .. Settings.SelectedField
+                        -- Летим на чуть меньшей скорости для патрулирования
+                        local oldSpeed = Settings.FlySpeed
+                        Settings.FlySpeed = 25 
+                        flyTo(Vector3.new(randX, Settings.FieldCenter.Y + 5, randZ), nil, 6)
+                        Settings.FlySpeed = oldSpeed
                     end
                 end
             else
@@ -660,7 +644,6 @@ task.spawn(function()
                 task.wait(0.5)
             end
 
-            -- Логика магазина (каждые 10 секунд)
             if Settings.AutoBuyEnabled and (tick() - lastShopCheck > 10) then
                 doShopLogic()
                 lastShopCheck = tick()
