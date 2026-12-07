@@ -1,4 +1,4 @@
--- BSS AutoFarm v13.5 (3D Noclip Flight + Smart Jump + GUI Clicker)
+-- BSS AutoFarm v15.0 (Modern UI + Integrated Shop + Smart Pathfinding)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local Lighting = game:GetService("Lighting")
+local PathfindingService = game:GetService("PathfindingService")
 local LocalPlayer = Players.LocalPlayer
 
 local Settings = {
@@ -15,77 +16,103 @@ local Settings = {
     TargetQuestNPC = "Mother Bear", FieldCenter = nil, FieldSize = nil,
     MenuVisible = true, PotatoMode = false,
     WalkTokens = true, TpTokens = false, IgnoreTokenName = "",
-    QuestCheckInterval = 10,
-    ConvertDelay = 8 
+    QuestCheckInterval = 10, ConvertDelay = 8,
+    AutoBuyEnabled = false, BuyTarget = "Diamond Mask"
 }
 local IsConverting, ScriptRunning = false, true
-local lastQuestCheck = 0
+local lastQuestCheck, lastShopCheck = 0, 0
 local questNPCList = {
     "Mother Bear", "Black Bear", "Brown Bear", "Panda Bear", 
     "Science Bear", "Dapper Bear", "Polar Bear", "Spirit Bear", "Robo Bear"
 }
 local ignoredTokens = {}
 
--- [ИНТЕРФЕЙС]
+-- ============================================================
+-- 1. СОВРЕМЕННЫЙ ИНТЕРФЕЙС (MODERN UI)
+-- ============================================================
 local ok, uiParent = pcall(function() return gethui and gethui() or CoreGui end)
 if not ok or not uiParent then uiParent = LocalPlayer:WaitForChild("PlayerGui") end
-if uiParent:FindFirstChild("BSS_FarmV13") then uiParent:FindFirstChild("BSS_FarmV13"):Destroy() end
+if uiParent:FindFirstChild("BSS_ModernUI") then uiParent:FindFirstChild("BSS_ModernUI"):Destroy() end
 
-local ScreenGui = Instance.new("ScreenGui", uiParent)
-ScreenGui.Name = "BSS_FarmV13"
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "BSS_ModernUI"
 ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = uiParent
 
+-- Главное окно
 local MainFrame = Instance.new("Frame", ScreenGui)
-MainFrame.Size = UDim2.new(0, 340, 0, 580) 
-MainFrame.Position = UDim2.new(0.5, -170, 0.1, 0)
-MainFrame.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
+MainFrame.Size = UDim2.new(0, 420, 0, 480) 
+MainFrame.Position = UDim2.new(0.5, -210, 0.2, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 22) -- Темный фон
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
 MainFrame.Draggable = true
-Instance.new("UIStroke", MainFrame).Color = Color3.fromRGB(50, 50, 50)
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 10)
 
-local Title = Instance.new("TextLabel", MainFrame)
-Title.Size = UDim2.new(1, 0, 0, 35)
-Title.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-Title.Text = " BSS AutoFarm v13.5 [RightShift]"
+local UIStroke = Instance.new("UIStroke", MainFrame)
+UIStroke.Color = Color3.fromRGB(60, 60, 75) -- Серая обводка
+UIStroke.Thickness = 1
+
+-- Заголовок
+local TitleBar = Instance.new("Frame", MainFrame)
+TitleBar.Size = UDim2.new(1, 0, 0, 40)
+TitleBar.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+TitleBar.BorderSizePixel = 0
+Instance.new("UICorner", TitleBar).CornerRadius = UDim.new(0, 10)
+
+local Title = Instance.new("TextLabel", TitleBar)
+Title.Size = UDim2.new(1, -20, 1, 0)
+Title.Position = UDim2.new(0, 15, 0, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "BSS MODERN HUB [v15]"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
 Title.TextXAlignment = Enum.TextXAlignment.Left
 
-local StatusBar = Instance.new("TextLabel", MainFrame)
-StatusBar.Size = UDim2.new(1, 0, 0, 25)
-StatusBar.Position = UDim2.new(0, 0, 1, -25)
-StatusBar.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
-StatusBar.Text = "Status: Idle"
-StatusBar.TextColor3 = Color3.fromRGB(0, 255, 128)
-StatusBar.Font = Enum.Font.GothamSemibold
-StatusBar.TextSize = 12
+-- Статус-бар
+local StatusBar = Instance.new("Frame", MainFrame)
+StatusBar.Size = UDim2.new(1, -20, 0, 24)
+StatusBar.Position = UDim2.new(0, 10, 1, -32)
+StatusBar.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+StatusBar.BorderSizePixel = 0
+Instance.new("UICorner", StatusBar).CornerRadius = UDim.new(0, 6)
 
+local StatusText = Instance.new("TextLabel", StatusBar)
+StatusText.Size = UDim2.new(1, 0, 1, 0)
+StatusText.BackgroundTransparency = 1
+StatusText.Text = "Статус: Ожидание..."
+StatusText.TextColor3 = Color3.fromRGB(130, 80, 255) -- Неоновый фиолетовый
+StatusText.Font = Enum.Font.GothamSemibold
+StatusText.TextSize = 12
+
+-- Панель вкладок
 local TabBar = Instance.new("Frame", MainFrame)
-TabBar.Size = UDim2.new(1, 0, 0, 30)
-TabBar.Position = UDim2.new(0, 0, 0, 35)
-TabBar.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+TabBar.Size = UDim2.new(1, -20, 0, 35)
+TabBar.Position = UDim2.new(0, 10, 0, 50)
+TabBar.BackgroundTransparency = 1
 local TabLayout = Instance.new("UIListLayout", TabBar)
 TabLayout.FillDirection = Enum.FillDirection.Horizontal
-TabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+TabLayout.Padding = UDim.new(0, 5)
+TabLayout.SortOrder = Enum.SortOrder.LayoutOrder
 
 local ContentArea = Instance.new("Frame", MainFrame)
-ContentArea.Size = UDim2.new(1, 0, 1, -95)
-ContentArea.Position = UDim2.new(0, 0, 0, 65)
+ContentArea.Size = UDim2.new(1, -20, 1, -120)
+ContentArea.Position = UDim2.new(0, 10, 0, 90)
 ContentArea.BackgroundTransparency = 1
 
-local function CreateTabBtn(name, posX)
+-- Функции создания элементов
+local function CreateTabBtn(name, order)
     local btn = Instance.new("TextButton", TabBar)
-    btn.Size = UDim2.new(0.25, 0, 1, 0)
-    btn.Position = UDim2.new(0, posX, 0, 0)
-    btn.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    btn.Size = UDim2.new(0.19, 0, 1, 0)
+    btn.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
     btn.Text = name
-    btn.TextColor3 = Color3.fromRGB(150, 150, 150)
+    btn.TextColor3 = Color3.fromRGB(150, 150, 160)
     btn.Font = Enum.Font.GothamBold
     btn.TextSize = 12
-    btn.BorderSizePixel = 1
-    btn.BorderColor3 = Color3.fromRGB(50, 50, 50)
+    btn.BorderSizePixel = 0
+    btn.LayoutOrder = order
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
     return btn
 end
 
@@ -93,12 +120,12 @@ local function CreatePage()
     local frame = Instance.new("ScrollingFrame", ContentArea)
     frame.Size = UDim2.new(1, 0, 1, 0)
     frame.BackgroundTransparency = 1
-    frame.ScrollBarThickness = 6
-    frame.ScrollBarImageColor3 = Color3.fromRGB(50, 50, 50)
+    frame.ScrollBarThickness = 4
+    frame.ScrollBarImageColor3 = Color3.fromRGB(130, 80, 255)
     frame.CanvasSize = UDim2.new(0, 0, 0, 0)
     frame.Visible = false
     local layout = Instance.new("UIListLayout", frame)
-    layout.Padding = UDim.new(0, 6)
+    layout.Padding = UDim.new(0, 8)
     layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
     layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
         frame.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + 10)
@@ -106,15 +133,21 @@ local function CreatePage()
     return frame
 end
 
-local Tab1, Tab2, Tab3, Tab4, Tab5 = CreateTabBtn("Main", 0), CreateTabBtn("Fields", 0), CreateTabBtn("Quests", 0), CreateTabBtn("Visuals", 0), CreateTabBtn("Tokens", 0)
+local Tab1, Tab2, Tab3, Tab4, Tab5 = CreateTabBtn("Farm", 1), CreateTabBtn("Fields", 2), CreateTabBtn("Quests", 3), CreateTabBtn("Shop", 4), CreateTabBtn("Misc", 5)
 local Page1, Page2, Page3, Page4, Page5 = CreatePage(), CreatePage(), CreatePage(), CreatePage(), CreatePage()
 local tabs, pages = {Tab1, Tab2, Tab3, Tab4, Tab5}, {Page1, Page2, Page3, Page4, Page5}
 
 local function SwitchTab(index)
     for i = 1, 5 do
-        tabs[i].BackgroundColor3 = (i == index) and Color3.fromRGB(30, 30, 30) or Color3.fromRGB(20, 20, 20)
-        tabs[i].TextColor3 = (i == index) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(150, 150, 150)
-        pages[i].Visible = (i == index)
+        if i == index then
+            tabs[i].BackgroundColor3 = Color3.fromRGB(130, 80, 255) -- Активный цвет (Фиолетовый)
+            tabs[i].TextColor3 = Color3.fromRGB(255, 255, 255)
+            pages[i].Visible = true
+        else
+            tabs[i].BackgroundColor3 = Color3.fromRGB(35, 35, 45) -- Неактивный цвет
+            tabs[i].TextColor3 = Color3.fromRGB(150, 150, 160)
+            pages[i].Visible = false
+        end
     end
 end
 Tab1.MouseButton1Click:Connect(function() SwitchTab(1) end)
@@ -124,60 +157,33 @@ Tab4.MouseButton1Click:Connect(function() SwitchTab(4) end)
 Tab5.MouseButton1Click:Connect(function() SwitchTab(5) end)
 SwitchTab(1)
 
+-- Элементы управления
 local function createToggle(parent, text, def, cb)
     local btn = Instance.new("TextButton", parent)
-    btn.Size = UDim2.new(0.9, 0, 0, 36)
-    btn.BackgroundColor3 = def and Color3.fromRGB(30, 80, 40) or Color3.fromRGB(30, 30, 30)
-    btn.Text = text .. (def and ": ON" or ": OFF")
+    btn.Size = UDim2.new(0.95, 0, 0, 38)
+    btn.BackgroundColor3 = def and Color3.fromRGB(130, 80, 255) or Color3.fromRGB(30, 30, 38)
+    btn.Text = text .. (def and "  [ ON ]" or "  [ OFF ]")
     btn.TextColor3 = Color3.fromRGB(255, 255, 255)
     btn.Font = Enum.Font.GothamBold
     btn.TextSize = 13
-    btn.BorderSizePixel = 1
-    btn.BorderColor3 = Color3.fromRGB(50, 50, 50)
+    btn.TextXAlignment = Enum.TextXAlignment.Left
+    btn.BorderSizePixel = 0
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
     local st = def
     btn.MouseButton1Click:Connect(function()
         st = not st
-        btn.Text = text .. (st and ": ON" or ": OFF")
-        btn.BackgroundColor3 = st and Color3.fromRGB(30, 80, 40) or Color3.fromRGB(30, 30, 30)
+        btn.Text = text .. (st and "  [ ON ]" or "  [ OFF ]")
+        btn.BackgroundColor3 = st and Color3.fromRGB(130, 80, 255) or Color3.fromRGB(30, 30, 38)
         cb(st)
     end)
 end
 
-local function createTextBox(parent, text, def, cb)
-    local box = Instance.new("Frame", parent)
-    box.Size = UDim2.new(0.9, 0, 0, 36)
-    box.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
-    box.BorderSizePixel = 1
-    box.BorderColor3 = Color3.fromRGB(50, 50, 50)
-    local lbl = Instance.new("TextLabel", box)
-    lbl.Size = UDim2.new(0.4, 0, 1, 0)
-    lbl.Position = UDim2.new(0.05, 0, 0, 0)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = text
-    lbl.TextColor3 = Color3.fromRGB(200, 200, 200)
-    lbl.Font = Enum.Font.GothamBold
-    lbl.TextSize = 12
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    local input = Instance.new("TextBox", box)
-    input.Size = UDim2.new(0.5, 0, 0, 26)
-    input.Position = UDim2.new(0.45, 0, 0.14, 0)
-    input.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
-    input.TextColor3 = Color3.fromRGB(255, 255, 255)
-    input.PlaceholderText = "..."
-    input.Text = def
-    input.Font = Enum.Font.Gotham
-    input.TextSize = 12
-    input.BorderSizePixel = 1
-    input.BorderColor3 = Color3.fromRGB(80, 80, 80)
-    input.FocusLost:Connect(function() cb(input.Text) end)
-end
-
 local function createStepper(parent, text, minV, maxV, step, def, cb)
     local box = Instance.new("Frame", parent)
-    box.Size = UDim2.new(0.9, 0, 0, 36)
-    box.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
-    box.BorderSizePixel = 1
-    box.BorderColor3 = Color3.fromRGB(50, 50, 50)
+    box.Size = UDim2.new(0.95, 0, 0, 38)
+    box.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+    box.BorderSizePixel = 0
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
     local val = def
     local lbl = Instance.new("TextLabel", box)
     lbl.Size = UDim2.new(0.6, 0, 1, 0)
@@ -189,66 +195,71 @@ local function createStepper(parent, text, minV, maxV, step, def, cb)
     lbl.TextSize = 13
     lbl.TextXAlignment = Enum.TextXAlignment.Left
     local mBtn = Instance.new("TextButton", box)
-    mBtn.Size = UDim2.new(0, 35, 0, 28)
-    mBtn.Position = UDim2.new(0.7, 0, 0.1, 0)
-    mBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    mBtn.Size = UDim2.new(0, 30, 0, 26)
+    mBtn.Position = UDim2.new(0.72, 0, 0.15, 0)
+    mBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 65)
     mBtn.Text = "-"
     mBtn.TextColor3 = Color3.new(1, 1, 1)
     mBtn.Font = Enum.Font.GothamBold
-    mBtn.TextSize = 16
+    Instance.new("UICorner", mBtn).CornerRadius = UDim.new(0, 4)
     local pBtn = Instance.new("TextButton", box)
-    pBtn.Size = UDim2.new(0, 35, 0, 28)
-    pBtn.Position = UDim2.new(0.85, 0, 0.1, 0)
-    pBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    pBtn.Size = UDim2.new(0, 30, 0, 26)
+    pBtn.Position = UDim2.new(0.85, 0, 0.15, 0)
+    pBtn.BackgroundColor3 = Color3.fromRGB(130, 80, 255)
     pBtn.Text = "+"
     pBtn.TextColor3 = Color3.new(1, 1, 1)
     pBtn.Font = Enum.Font.GothamBold
-    pBtn.TextSize = 16
+    Instance.new("UICorner", pBtn).CornerRadius = UDim.new(0, 4)
     mBtn.MouseButton1Click:Connect(function() val = math.max(minV, val - step); lbl.Text = text .. ": " .. val; cb(val) end)
     pBtn.MouseButton1Click:Connect(function() val = math.min(maxV, val + step); lbl.Text = text .. ": " .. val; cb(val) end)
 end
 
-local function createList(parent, title, items, default, callback)
+local function createDropdown(parent, title, items, default, callback)
     local lbl = Instance.new("TextLabel", parent)
-    lbl.Size = UDim2.new(0.9, 0, 0, 20)
+    lbl.Size = UDim2.new(0.95, 0, 0, 18)
     lbl.BackgroundTransparency = 1
     lbl.Text = title
-    lbl.TextColor3 = Color3.fromRGB(150, 150, 150)
+    lbl.TextColor3 = Color3.fromRGB(130, 80, 255)
     lbl.Font = Enum.Font.GothamBold
     lbl.TextSize = 12
     lbl.TextXAlignment = Enum.TextXAlignment.Left
 
     local frame = Instance.new("ScrollingFrame", parent)
-    frame.Size = UDim2.new(0.9, 0, 0, 110)
-    frame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
-    frame.BorderSizePixel = 1
-    frame.BorderColor3 = Color3.fromRGB(50, 50, 50)
+    frame.Size = UDim2.new(0.95, 0, 0, 100)
+    frame.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
+    frame.BorderSizePixel = 0
+    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 6)
     frame.ScrollBarThickness = 4
     local list = Instance.new("UIListLayout", frame)
     list.Padding = UDim.new(0, 2)
+    
     local btns = {}
     for _, name in ipairs(items) do
         local btn = Instance.new("TextButton", frame)
-        btn.Size = UDim2.new(1, -4, 0, 26)
-        btn.BackgroundColor3 = (name == default) and Color3.fromRGB(50, 80, 120) or Color3.fromRGB(25, 25, 25)
+        btn.Size = UDim2.new(1, -6, 0, 26)
+        btn.BackgroundColor3 = (name == default) and Color3.fromRGB(130, 80, 255) or Color3.fromRGB(35, 35, 45)
         btn.Text = name
         btn.TextColor3 = Color3.new(1, 1, 1)
         btn.Font = Enum.Font.GothamSemibold
         btn.TextSize = 12
         btn.BorderSizePixel = 0
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 4)
         btn.MouseButton1Click:Connect(function()
-            for _, b in pairs(btns) do b.BackgroundColor3 = Color3.fromRGB(25, 25, 25) end
-            btn.BackgroundColor3 = Color3.fromRGB(50, 80, 120)
+            for _, b in pairs(btns) do b.BackgroundColor3 = Color3.fromRGB(35, 35, 45) end
+            btn.BackgroundColor3 = Color3.fromRGB(130, 80, 255)
             callback(name)
         end)
         table.insert(btns, btn)
     end
     list:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-        frame.CanvasSize = UDim2.new(0, 0, 0, list.AbsoluteContentSize.Y + 4)
+        frame.CanvasSize = UDim2.new(0, 0, 0, list.AbsoluteContentSize.Y + 6)
     end)
 end
 
--- ЗАПОЛНЕНИЕ
+-- ============================================================
+-- ЗАПОЛНЕНИЕ ВКЛАДОК
+-- ============================================================
+-- Вкладка 1: Farm
 createToggle(Page1, "Auto Farm", false, function(v) 
     Settings.AutoFarm = v 
     if v and (not Settings.FieldCenter or not Settings.FieldSize) then
@@ -267,11 +278,12 @@ createToggle(Page1, "Auto Farm", false, function(v)
 end)
 createToggle(Page1, "Auto Dig", false, function(v) Settings.AutoDig = v end)
 createToggle(Page1, "Auto Convert", true, function(v) Settings.AutoConvert = v end)
-createStepper(Page1, "Convert Delay (sec)", 2, 30, 1, Settings.ConvertDelay, function(v) Settings.ConvertDelay = v end)
 createToggle(Page1, "Noclip (No Walls)", false, function(v) Settings.Noclip = v end)
 createStepper(Page1, "Speed", 16, 200, 10, Settings.WalkSpeed, function(v) Settings.WalkSpeed = v end)
+createStepper(Page1, "Convert Delay (sec)", 2, 30, 1, Settings.ConvertDelay, function(v) Settings.ConvertDelay = v end)
 
-createList(Page2, "Select Field:", 
+-- Вкладка 2: Fields
+createDropdown(Page2, "Select Field:", 
     {"Sunflower Field", "Dandelion Field", "Mushroom Field", "Blue Flower Field", "Clover Field", "Bamboo Field", "Pine Tree Forest", "Strawberry Field", "Rose Field", "Cactus Field", "Pumpkin Patch", "Pineapple Patch", "Pepper Patch", "Mountain Top Field", "Coconut Field", "Spider Field"}, 
     Settings.SelectedField, 
     function(name)
@@ -284,60 +296,46 @@ createList(Page2, "Select Field:",
     end
 )
 
-createToggle(Page3, "Auto Quest System", false, function(v) Settings.AutoQuest = v end)
+-- Вкладка 3: Quests
+createToggle(Page3, "Auto Quests", false, function(v) Settings.AutoQuest = v end)
 createToggle(Page3, "Auto Accept Quest", true, function(v) Settings.AutoAcceptQuest = v end)
 createToggle(Page3, "Auto Turn In Quest", true, function(v) Settings.AutoTurnInQuest = v end)
-createStepper(Page3, "Quest Check Interval (sec)", 5, 60, 5, Settings.QuestCheckInterval, function(v) Settings.QuestCheckInterval = v end)
-createList(Page3, "Select Quest NPC:", 
+createStepper(Page3, "Check Interval (sec)", 5, 60, 5, Settings.QuestCheckInterval, function(v) Settings.QuestCheckInterval = v end)
+createDropdown(Page3, "Select Quest NPC:", 
     questNPCList, 
     Settings.TargetQuestNPC, 
     function(name) Settings.TargetQuestNPC = name end
 )
 
-local particleConn
-local function applyUltraPotato(enable)
-    Settings.PotatoMode = enable
-    if enable then
-        Lighting.GlobalShadows = false
-        Lighting.FogEnd = 9e9
-        Lighting.Brightness = 1
-        Lighting.EnvironmentDiffuseScale = 0
-        Lighting.EnvironmentSpecularScale = 0
-        pcall(function() UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.QualityLevel1 end)
-        for _, v in pairs(workspace:GetDescendants()) do
-            if v:IsA("ParticleEmitter") or v:IsA("Smoke") or v:IsA("Fire") or v:IsA("Sparkles") or v:IsA("Trail") or v:IsA("Beam") then v.Enabled = false
-            elseif v:IsA("Decal") or v:IsA("Texture") then v.Transparency = 1
-            elseif v:IsA("BasePart") then v.Material = Enum.Material.SmoothPlastic; v.CastShadow = false end
-        end
-        for _, v in pairs(Lighting:GetChildren()) do
-            if v:IsA("PostEffect") then v.Enabled = false end
-            if v:IsA("Sky") then v.Parent = nil end
-        end
-        if not particleConn then
-            particleConn = workspace.DescendantAdded:Connect(function(v)
-                if Settings.PotatoMode then
-                    if v:IsA("ParticleEmitter") or v:IsA("Smoke") or v:IsA("Fire") or v:IsA("Trail") then v.Enabled = false
-                    elseif v:IsA("Decal") or v:IsA("Texture") then v.Transparency = 1
-                    elseif v:IsA("BasePart") then v.Material = Enum.Material.SmoothPlastic; v.CastShadow = false end
-                end
-            end)
-        end
-    end
-end
-createToggle(Page4, "ULTRA POTATO GRAPHICS", false, function(v) applyUltraPotato(v) end)
+-- Вкладка 4: Shop (Авто-покупка)
+createToggle(Page4, "Auto Buy / Craft", false, function(v) Settings.AutoBuyEnabled = v end)
+createStepper(Page4, "Buy Check Interval (sec)", 5, 60, 5, 10, function(v) lastShopCheck = tick() - 10 + v end) -- хак для интервала
+createDropdown(Page4, "Select Item to Buy:", 
+    {"Diamond Mask", "Bubble Mask", "Porcelain Dipper", "Petal Wand", "Petal Belt", "Pulsar", "Elite Barrel"}, 
+    Settings.BuyTarget, 
+    function(name) Settings.BuyTarget = name end
+)
 
+-- Вкладка 5: Misc
 createToggle(Page5, "Walk Field Tokens", true, function(v) Settings.WalkTokens = v end)
 createToggle(Page5, "Teleport Outside Tokens", false, function(v) Settings.TpTokens = v end)
-createTextBox(Page5, "Ignore Token Name:", Settings.IgnoreTokenName, function(txt) Settings.IgnoreTokenName = txt end)
+createToggle(Page5, "ULTRA POTATO GRAPHICS", false, function(v) 
+    if v then
+        Lighting.GlobalShadows = false
+        Lighting.FogEnd = 9e9
+        pcall(function() UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.QualityLevel1 end)
+    end
+end)
 
-local CloseBtn = Instance.new("TextButton", MainFrame)
-CloseBtn.Size = UDim2.new(0, 60, 0, 30)
-CloseBtn.Position = UDim2.new(1, -60, 0, 0)
-CloseBtn.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
+local CloseBtn = Instance.new("TextButton", TitleBar)
+CloseBtn.Size = UDim2.new(0, 30, 0, 30)
+CloseBtn.Position = UDim2.new(1, -35, 0, 5)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
 CloseBtn.Text = "X"
 CloseBtn.TextColor3 = Color3.new(1, 1, 1)
 CloseBtn.Font = Enum.Font.GothamBold
 CloseBtn.BorderSizePixel = 0
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
 CloseBtn.MouseButton1Click:Connect(function()
     ScriptRunning = false
     Settings.AutoFarm = false
@@ -350,16 +348,19 @@ UserInputService.InputBegan:Connect(function(inp, gp)
     end
 end)
 
+-- Безопасный Noclip (корпус не проваливается)
 RunService.Stepped:Connect(function()
     if Settings.Noclip and LocalPlayer.Character then
         for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
-            if part:IsA("BasePart") and part.CanCollide then part.CanCollide = false end
+            if part:IsA("BasePart") then
+                part.CanCollide = (part.Name == "HumanoidRootPart")
+            end
         end
     end
 end)
 
 -- ============================================================
--- ЛОГИКА (Auto Farm)
+-- ЛОГИКА ФАРМА
 -- ============================================================
 local function getHivePos()
     local hives = workspace:FindFirstChild("Honeycombs")
@@ -367,182 +368,192 @@ local function getHivePos()
         for _, h in ipairs(hives:GetChildren()) do
             local o = h:FindFirstChild("Owner")
             if o and (o.Value == LocalPlayer or tostring(o.Value) == LocalPlayer.Name) then
-                if h:FindFirstChild("SpawnPos") then return h.SpawnPos.Value.Position + Vector3.new(0, 2, 0) end
-                if h.PrimaryPart then return h.PrimaryPart.Position + Vector3.new(0, 2, 5) end
+                if h:FindFirstChild("SpawnPos") then return h.SpawnPos.Value.Position end
+                if h.PrimaryPart then return h.PrimaryPart.Position end
             end
         end
     end
     local sp = LocalPlayer:FindFirstChild("SpawnPos")
-    if sp and sp.Value then return sp.Value.Position + Vector3.new(0, 2, 0) end
+    if sp and sp.Value then return sp.Value.Position end
     return nil
 end
 
 local function isInsideField(pos)
     if not Settings.FieldCenter or not Settings.FieldSize then return true end
-    local halfX, halfZ = Settings.FieldSize.X / 2, Settings.FieldSize.Z / 2
-    return math.abs(pos.X - Settings.FieldCenter.X) <= (halfX + 10) and
-           math.abs(pos.Z - Settings.FieldCenter.Z) <= (halfZ + 10)
+    return math.abs(pos.X - Settings.FieldCenter.X) <= (Settings.FieldSize.X/2 + 10) and
+           math.abs(pos.Z - Settings.FieldCenter.Z) <= (Settings.FieldSize.Z/2 + 10)
 end
 
 local function isSecretToken(token)
     local name = string.lower(token.Name)
-    local ignoreStr = string.lower(Settings.IgnoreTokenName)
-    if ignoreStr ~= "" and string.find(name, ignoreStr) then return true end
     if string.find(name, "secret") or string.find(name, "mythic") then return true end
     return false
 end
 
 local function getTokens(root)
-    for token, time in pairs(ignoredTokens) do
-        if tick() - time > 30 or not token.Parent then ignoredTokens[token] = nil end 
-    end
-
     local col = workspace:FindFirstChild("Collectibles")
     if not col then return nil, nil end
-    
-    local insideToken, outsideToken = nil, nil
-    local shortIn, shortOut = math.huge, math.huge
-    
+    local inside, outside = nil, nil
+    local dIn, dOut = math.huge, math.huge
     for _, it in ipairs(col:GetChildren()) do
-        if not ignoredTokens[it] and not isSecretToken(it) then
-            local pos
-            if it:IsA("BasePart") then 
-                pos = it.Position
-            elseif it:IsA("Model") then
-                local part = it.PrimaryPart or it:FindFirstChildWhichIsA("BasePart")
-                if part then pos = part.Position end
-            end
-            
+        if not isSecretToken(it) then
+            local pos = it:IsA("BasePart") and it.Position or (it:IsA("Model") and it.PrimaryPart and it.PrimaryPart.Position)
             if pos then
                 local d = (pos - root.Position).Magnitude
                 if isInsideField(pos) then
-                    if d < shortIn then shortIn, insideToken = d, it end
+                    if d < dIn then dIn, inside = d, it end
                 else
-                    if d < shortOut then shortOut, outsideToken = d, it end
+                    if d < dOut then dOut, outside = d, it end
                 end
             end
         end
     end
-    return insideToken, outsideToken
+    return inside, outside
 end
 
-local function moveTo(targetPos, targetObj, timeout)
+-- Pathfinding Навигация
+local function smartNavigate(targetPos, targetObj, timeout)
     local startTime = tick()
     local ch = LocalPlayer.Character
     local hum = ch and ch:FindFirstChild("Humanoid")
     local root = ch and ch:FindFirstChild("HumanoidRootPart")
     if not hum or not root then return false end
 
-    local bv = nil
-    if Settings.Noclip then
-        bv = Instance.new("BodyVelocity")
-        bv.Parent = root
-        bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
-        bv.Velocity = Vector3.new(0, 0, 0)
+    if (root.Position - targetPos).Magnitude < 15 then
+        hum:MoveTo(targetPos)
+        while tick() - startTime < (timeout or 5) do
+            if targetObj and not targetObj.Parent then return true end
+            if (root.Position - targetPos).Magnitude < 5 then return true end
+            task.wait(0.1)
+        end
+        return false
+    end
+
+    local path = PathfindingService:CreatePath({AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, AgentMaxSlope = 89})
+    local success = pcall(function() path:ComputeAsync(root.Position, targetPos) end)
+    
+    if success and path.Status == Enum.PathStatus.Success then
+        for _, wp in ipairs(path:GetWaypoints()) do
+            if not ScriptRunning or not Settings.AutoFarm then return false end
+            if targetObj and not targetObj.Parent then return true end
+            if tick() - startTime > (timeout or 15) then return false end
+
+            hum:MoveTo(wp.Position)
+            if wp.Action == Enum.PathWaypointAction.Jump then hum.Jump = true end
+
+            local wpStart = tick()
+            while tick() - wpStart < 2 do
+                if not ScriptRunning or not Settings.AutoFarm then return false end
+                if targetObj and not targetObj.Parent then return true end
+                if (root.Position - wp.Position).Magnitude < 4 then break end
+                local vel = root.AssemblyLinearVelocity
+                if vel.Magnitude < 1 then hum.Jump = true end
+                task.wait(0.1)
+            end
+        end
+        return true
     else
         hum:MoveTo(targetPos)
+        while tick() - startTime < (timeout or 10) do
+            if targetObj and not targetObj.Parent then return true end
+            if (root.Position - targetPos).Magnitude < 5 then return true end
+            if tick() - startTime > 2 and root.AssemblyLinearVelocity.Magnitude < 1 then hum.Jump = true end
+            task.wait(0.1)
+        end
+        return false
     end
-
-    local lastPos = root.Position
-    local stuckTimer = tick()
-
-    while tick() - startTime < (timeout or 10) do
-        if not ScriptRunning or not Settings.AutoFarm then
-            if bv then bv:Destroy() end
-            if hum then hum:MoveTo(root.Position) end
-            return false
-        end
-        if targetObj and not targetObj.Parent then
-            if bv then bv:Destroy() end
-            return true
-        end
-
-        ch = LocalPlayer.Character
-        hum = ch and ch:FindFirstChild("Humanoid")
-        root = ch and ch:FindFirstChild("HumanoidRootPart")
-        if not hum or not root then
-            if bv then bv:Destroy() end
-            return false
-        end
-
-        local dist = (root.Position - targetPos).Magnitude
-        if dist < 6 then
-            if bv then bv:Destroy() end
-            hum:MoveTo(root.Position)
-            return true
-        end
-
-        if Settings.Noclip and bv then
-            local dir = (targetPos - root.Position).Unit
-            bv.Velocity = dir * Settings.WalkSpeed
-        else
-            if targetPos.Y > root.Position.Y + 1.5 then
-                hum.Jump = true
-            end
-            hum:MoveTo(targetPos)
-        end
-
-        if not Settings.Noclip then
-            if (root.Position - lastPos).Magnitude > 1 then
-                lastPos = root.Position
-                stuckTimer = tick()
-            elseif tick() - stuckTimer > 1.5 then
-                hum.Jump = true
-                stuckTimer = tick()
-            end
-        end
-
-        task.wait(0.1)
-    end
-
-    if bv then bv:Destroy() end
-    if hum and root then hum:MoveTo(root.Position) end
-    return false
 end
 
 local function interactWithNPC(npc, npcPos)
-    if not npc then return false end
     local ch = LocalPlayer.Character
     local hum, root = ch and ch:FindFirstChild("Humanoid"), ch and ch:FindFirstChild("HumanoidRootPart")
-    if not hum or not root then return false end
-
-    hum:MoveTo(root.Position)
+    if not hum or not root then return end
     hum.WalkSpeed = 0
-    if npcPos then
-        root.CFrame = CFrame.new(root.Position, Vector3.new(npcPos.X, root.Position.Y, npcPos.Z))
-    end
-    
+    if npcPos then root.CFrame = CFrame.new(root.Position, Vector3.new(npcPos.X, root.Position.Y, npcPos.Z)) end
     task.wait(0.8) 
-
     local prompt = npc:FindFirstChildWhichIsA("ProximityPrompt", true)
     if prompt then
-        prompt.Enabled = true
         prompt.MaxActivationDistance = 20
-        
-        if fireproximityprompt then
-            pcall(function() fireproximityprompt(prompt) end)
-        end
-        
-        pcall(function()
-            VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
-            task.wait(0.15)
-            VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
-        end)
-
-        pcall(function()
-            prompt:InputHoldBegin()
-            task.wait(prompt.HoldDuration + 0.1)
-            prompt:InputHoldEnd()
-        end)
+        pcall(function() fireproximityprompt(prompt) end)
+        pcall(function() VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game); task.wait(0.1); VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game) end)
+        pcall(function() prompt:InputHoldBegin(); task.wait(0.2); prompt:InputHoldEnd() end)
     end
-
-    task.wait(2.5) 
+    task.wait(2) 
     hum.WalkSpeed = Settings.WalkSpeed
-    return true
 end
 
 -- ============================================================
--- ЦИКЛЫ
+-- ЛОГИКА МАГАЗИНА (УЛУЧШЕННЫЙ КЛИКЕР)
+-- ============================================================
+local ShopPrices = {
+    ["Diamond Mask"] = 5000000000, ["Bubble Mask"] = 2500000000,
+    ["Petal Belt"] = 1500000000, ["Petal Wand"] = 1500000000,
+    ["Porcelain Dipper"] = 150000000, ["Pulsar"] = 1000000, ["Elite Barrel"] = 2500000
+}
+local ShopPos = {
+    ["Diamond Mask"] = Vector3.new(-210, 5, -65), ["Bubble Mask"] = Vector3.new(-210, 5, -65),
+    ["Petal Belt"] = Vector3.new(210, 42, 190), ["Petal Wand"] = Vector3.new(210, 42, 190),
+    ["Porcelain Dipper"] = Vector3.new(-18, 176, -137), ["Pulsar"] = Vector3.new(-18, 176, -137), ["Elite Barrel"] = Vector3.new(-18, 176, -137)
+}
+
+local function doShopLogic()
+    local targetItem = Settings.BuyTarget
+    local honey = LocalPlayer.CoreStats and LocalPlayer.CoreStats.Honey.Value or 0
+    local price = ShopPrices[targetItem] or 0
+
+    if honey >= price then
+        StatusText.Text = "Status: Going to shop for " .. targetItem
+        local pos = ShopPos[targetItem]
+        
+        -- Идем к магазину (используем умную навигацию)
+        if smartNavigate(pos, nil, 30) then
+            -- Взаимодействуем с промптом магазина, чтобы открыть меню
+            local shopModel = workspace:FindFirstChild("Blue HQ", true) or workspace:FindFirstChild("Mountain Top Shop", true) or workspace:FindFirstChild("Spirit Bear", true)
+            if shopModel then
+                local prompt = shopModel:FindFirstChildWhichIsA("ProximityPrompt", true)
+                if prompt then
+                    pcall(function() fireproximityprompt(prompt) end)
+                    pcall(function() prompt:InputHoldBegin(); task.wait(0.2); prompt:InputHoldEnd() end)
+                    task.wait(1.5) -- Ждем открытия UI магазина
+                end
+            end
+            
+            -- Ищем в интерфейсе кнопку покупки нужного предмета
+            StatusText.Text = "Status: Trying to buy " .. targetItem
+            local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
+            local clicked = false
+            
+            for _, obj in pairs(playerGui:GetDescendants()) do
+                if obj:IsA("TextButton") and obj.Visible then
+                    local text = obj.Text:lower()
+                    -- Если кнопка называется "buy" или "craft" или в ней есть название предмета
+                    if text:find("buy") or text:find("craft") or text:find(targetItem:lower()) then
+                        local absPos = obj.AbsolutePosition
+                        local absSize = obj.AbsoluteSize
+                        
+                        -- Физический клик
+                        VirtualInputManager:SendMouseButtonEvent(absPos.X + absSize.X/2, absPos.Y + absSize.Y/2, 0, true, game, 1)
+                        task.wait(0.1)
+                        VirtualInputManager:SendMouseButtonEvent(absPos.X + absSize.X/2, absPos.Y + absSize.Y/2, 0, false, game, 1)
+                        clicked = true
+                        break
+                    end
+                end
+            end
+            
+            if clicked then
+                StatusText.Text = "Status: Bought " .. targetItem
+                task.wait(2)
+            end
+        end
+    else
+        StatusText.Text = "Status: Not enough honey for " .. targetItem
+    end
+end
+
+
+-- ============================================================
+-- ГЛАВНЫЕ ЦИКЛЫ
 -- ============================================================
 task.spawn(function()
     local ev = ReplicatedStorage:FindFirstChild("Events")
@@ -574,375 +585,89 @@ task.spawn(function()
                 if hum.WalkSpeed ~= Settings.WalkSpeed then hum.WalkSpeed = Settings.WalkSpeed end
                 local actionTaken = false
 
+                -- Конвертация
                 if Settings.AutoConvert and pol and cap and cap.Value > 0 and pol.Value >= (cap.Value * 0.98) then
                     IsConverting = true
                     local hPos = getHivePos()
                     if hPos then
-                        StatusBar.Text = "Status: Going to Hive..."
-                        moveTo(hPos, nil, 20)
+                        StatusText.Text = "Status: Going to Hive..."
+                        smartNavigate(hPos, nil, 20)
                         if hCmd then pcall(function() hCmd:FireServer("ToggleHoneyMaking") end) end
-                        
-                        StatusBar.Text = "Status: Converting..."
+                        StatusText.Text = "Status: Converting..."
                         local startWait = tick()
                         while ScriptRunning and pol.Value > 0 and tick() - startWait < 20 do task.wait(0.5) end
-                        
-                        StatusBar.Text = "Status: Waiting for honey..."
                         task.wait(Settings.ConvertDelay)
                     end
                     IsConverting = false
                     actionTaken = true
                 end
 
+                -- Квесты
                 if not actionTaken and Settings.AutoQuest and (tick() - lastQuestCheck > Settings.QuestCheckInterval) then
-                    local targetName = string.lower(Settings.TargetQuestNPC):gsub("%s+", "")
                     local npc, npcPos = nil, nil
                     local searchFolders = {workspace:FindFirstChild("NPCs"), workspace}
-                    
                     for _, folder in ipairs(searchFolders) do
                         if folder then
                             for _, obj in ipairs(folder:GetChildren()) do
-                                if obj:IsA("Model") and string.find(string.lower(obj.Name):gsub("%s+", ""), targetName) then
-                                    local hrp = obj:FindFirstChild("HumanoidRootPart") or obj.PrimaryPart or obj:FindFirstChild("Head") or obj:FindFirstChildWhichIsA("BasePart")
+                                if obj:IsA("Model") and string.find(string.lower(obj.Name):gsub("%s+", ""), string.lower(Settings.TargetQuestNPC):gsub("%s+", "")) then
+                                    local hrp = obj:FindFirstChild("HumanoidRootPart") or obj.PrimaryPart
                                     if hrp then npc, npcPos = obj, hrp.Position break end
                                 end
                             end
                         end
                     end
-
                     if npc and npcPos then
-                        StatusBar.Text = "Status: Going to " .. Settings.TargetQuestNPC
-                        if moveTo(npcPos, nil, 25) then
-                            StatusBar.Text = "Status: Pressing E..."
-                            
-                            if Settings.AutoTurnInQuest then 
-                                interactWithNPC(npc, npcPos) 
-                            end
-                            
-                            task.wait(1)
-
-                            if Settings.AutoAcceptQuest then 
-                                interactWithNPC(npc, npcPos) 
-                            end
-                            
+                        StatusText.Text = "Status: Going to NPC..."
+                        if smartNavigate(npcPos, nil, 25) then
+                            interactWithNPC(npc, npcPos)
+                            if Settings.AutoAcceptQuest then interactWithNPC(npc, npcPos) end
                             lastQuestCheck = tick()
                         end
                         actionTaken = true
                     else
-                        StatusBar.Text = "Status: NPC not found!"
                         lastQuestCheck = tick()
                     end
                 end
 
+                -- Токены
                 if not actionTaken then
                     local insideToken, outsideToken = getTokens(root)
-                    
                     if Settings.TpTokens and outsideToken then
-                        StatusBar.Text = "Status: Teleporting to Outside Token..."
-                        local pos
-                        if outsideToken:IsA("BasePart") then pos = outsideToken.Position
-                        elseif outsideToken:IsA("Model") then 
-                            local part = outsideToken.PrimaryPart or outsideToken:FindFirstChildWhichIsA("BasePart")
-                            if part then pos = part.Position end
-                        end
-                        
-                        if pos then
-                            hum:MoveTo(root.Position)
-                            root.CFrame = CFrame.new(pos + Vector3.new(0, 4, 0))
-                            task.wait(0.5) 
-                            actionTaken = true
-                        else
-                            ignoredTokens[outsideToken] = tick()
-                        end
+                        local pos = outsideToken:IsA("BasePart") and outsideToken.Position or outsideToken.PrimaryPart.Position
+                        root.CFrame = CFrame.new(pos + Vector3.new(0, 4, 0))
+                        task.wait(0.5)
+                        actionTaken = true
                     end
-
                     if not actionTaken and Settings.WalkTokens and insideToken then
-                        StatusBar.Text = "Status: Walking to Field Token..."
-                        local tPos
-                        if insideToken:IsA("BasePart") then tPos = insideToken.Position
-                        elseif insideToken:IsA("Model") then 
-                            local part = insideToken.PrimaryPart or insideToken:FindFirstChildWhichIsA("BasePart")
-                            if part then tPos = part.Position end
-                        end
-                        
-                        if tPos then
-                            local dist = (root.Position - tPos).Magnitude
-                            if dist < 6 then
-                                StatusBar.Text = "Status: Waiting for bees..."
-                                task.wait(0.5)
-                            else
-                                if not moveTo(tPos, insideToken, 8) then
-                                    ignoredTokens[insideToken] = tick()
-                                end
-                            end
-                        else
-                            ignoredTokens[insideToken] = tick()
-                        end
+                        local tPos = insideToken:IsA("BasePart") and insideToken.Position or insideToken.PrimaryPart.Position
+                        StatusText.Text = "Status: Collecting Token..."
+                        smartNavigate(tPos, insideToken, 8)
                         actionTaken = true
                     end
                 end
 
+                -- Патруль поля
                 if not actionTaken then
                     if Settings.FieldCenter and Settings.FieldSize then
                         local randX = Settings.FieldCenter.X + math.random(-(Settings.FieldSize.X/2 - 6), (Settings.FieldSize.X/2 - 6))
                         local randZ = Settings.FieldCenter.Z + math.random(-(Settings.FieldSize.Z/2 - 6), (Settings.FieldSize.Z/2 - 6))
-                        local targetPos = Vector3.new(randX, Settings.FieldCenter.Y, randZ)
-                        StatusBar.Text = "Status: Farming " .. Settings.SelectedField
-                        moveTo(targetPos, nil, 6)
-                    else
-                        StatusBar.Text = "Status: Field not selected!"
-                        task.wait(1)
+                        StatusText.Text = "Status: Farming " .. Settings.SelectedField
+                        smartNavigate(Vector3.new(randX, Settings.FieldCenter.Y, randZ), nil, 6)
                     end
                 end
             else
-                StatusBar.Text = "Status: AutoFarm OFF"
+                if not Settings.AutoFarm then StatusText.Text = "Status: Off" end
                 task.wait(0.5)
+            end
+
+            -- Логика магазина (каждые 10 секунд)
+            if Settings.AutoBuyEnabled and (tick() - lastShopCheck > 10) then
+                doShopLogic()
+                lastShopCheck = tick()
             end
         end)
         
-        if not success then
-            warn("[BSS Error] " .. tostring(err))
-            StatusBar.Text = "Error! Check F9"
-            task.wait(2) 
-        end
+        if not success then warn("[BSS Error] " .. tostring(err)) end
         task.wait(0.1)
-    end
-end)
-
--- ============================================================================
--- ВСТРОЕННЫЙ СКРИПТ АВТО-ПОКУПКИ (BSS SMART SHOPPER V3 + GUI CLICK)
--- ============================================================================
-
-local PathfindingService = game:GetService("PathfindingService")
-local ReplicatedStorage2 = game:GetService("ReplicatedStorage")
-local Players2 = game:GetService("Players")
-local LocalPlayer2 = Players2.LocalPlayer
-
-local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
-local Window = Rayfield:CreateWindow({
-    Name = "BSS Smart Crafter",
-    LoadingTitle = "Загрузка...",
-    LoadingSubtitle = "Анализ ресурсов и крафт",
-    ConfigurationSaving = {Enabled = true, FolderName = "BSS_Crafter", FileName = "Config"},
-    KeySystem = false
-})
-
-local ShopData = {
-    ["Basic Tools"] = { price = 0, location = "Pro Shop", pos = Vector3.new(86, 4.6, 294), materials = {} },
-    ["Pulsar"] = { price = 1000000, location = "Mountain Top Shop", pos = Vector3.new(-18, 176, -137), materials = {} },
-    ["Elite Barrel"] = { price = 2500000, location = "Mountain Top Shop", pos = Vector3.new(-18, 176, -137), materials = {} },
-    ["Porcelain Dipper"] = { price = 150000000, location = "Mountain Top Shop", pos = Vector3.new(-18, 176, -137), materials = {} },
-    ["Diamond Mask"] = { price = 5000000000, location = "Blue HQ", pos = Vector3.new(-210, 5, -65), materials = { ["Diamond Egg"] = 5, ["Glue"] = 250, ["Oil"] = 100 } },
-    ["Bubble Mask"] = { price = 2500000000, location = "Blue HQ", pos = Vector3.new(-210, 5, -65), materials = { ["Glue"] = 100, ["Oil"] = 50, ["Enzymes"] = 25 } },
-    ["Petal Belt"] = { price = 1500000000, location = "Spirit Bear", pos = Vector3.new(210, 42, 190), materials = { ["Spirit Petal"] = 1 } },
-    ["Petal Wand"] = { price = 1500000000, location = "Spirit Bear", pos = Vector3.new(210, 42, 190), materials = { ["Spirit Petal"] = 1 } }
-}
-
-local function getCurrentHoney()
-    local success, honey = pcall(function() return LocalPlayer2.CoreStats.Honey.Value end)
-    return success and honey or 0
-end
-
-local function getMaterialCount(materialName)
-    local playerGui = LocalPlayer2:FindFirstChild("PlayerGui")
-    if not playerGui then return 0 end
-    for _, obj in pairs(playerGui:GetDescendants()) do
-        if obj:IsA("TextLabel") or obj:IsA("TextButton") then
-            local nameCheck = string.lower(obj.Name) .. string.lower(obj.Parent.Name)
-            if string.find(nameCheck, string.lower(materialName)) then
-                local num = tonumber(obj.Text:match("(%d+)"))
-                if num then return num end
-            end
-        end
-    end
-    return 0
-end
-
-local function hasAllMaterials(requiredMaterials)
-    for matName, reqAmount in pairs(requiredMaterials) do
-        local currentAmount = getMaterialCount(matName)
-        if currentAmount < reqAmount then
-            return false, matName, currentAmount, reqAmount
-        end
-    end
-    return true
-end
-
-local function moveToPosition(targetPos)
-    local character = LocalPlayer2.Character
-    if not character or not character:FindFirstChild("Humanoid") then return false end
-    local humanoid = character.Humanoid
-
-    local path = PathfindingService:CreatePath({AgentRadius = 2, AgentHeight = 5, AgentCanJump = true})
-    path:ComputeAsync(character.HumanoidRootPart.Position, targetPos)
-    if path.Status ~= Enum.PathStatus.Success then return false end
-    
-    for _, waypoint in ipairs(path:GetWaypoints()) do
-        humanoid:MoveTo(waypoint.Position)
-        humanoid.MoveToFinished:Wait()
-    end
-    return true
-end
-
-local function interactWithShop(shopName)
-    local shopModel = workspace:FindFirstChild(shopName, true)
-    if shopModel then
-        for _, obj in ipairs(shopModel:GetDescendants()) do
-            if obj:IsA("ProximityPrompt") then
-                obj:InputHoldBegin()
-                task.wait(obj.HoldDuration or 1)
-                obj:InputHoldEnd()
-                task.wait(1.5) -- Ждем открытия GUI
-                return true
-            end
-        end
-    end
-    return false
-end
-
--- НОВАЯ ФУНКЦИЯ: ФИЗИЧЕСКИЙ КЛИК ПО КНОПКЕ В GUI
-local function purchaseItem(itemName)
-    local playerGui = LocalPlayer2:FindFirstChild("PlayerGui")
-    if not playerGui then return false end
-    
-    -- Ищем фрейм магазина (обычно он открывается)
-    local foundItemFrame = nil
-    for _, gui in pairs(playerGui:GetDescendants()) do
-        if (gui:IsA("TextButton") or gui:IsA("ImageButton") or gui:IsA("Frame") or gui:IsA("ScrollingFrame")) and gui.Visible then
-            local hasName = false
-            if gui.Name:lower():find(itemName:lower()) then hasName = true end
-            
-            if gui:IsA("TextButton") or gui:IsA("TextLabel") then
-                if gui.Text:lower():find(itemName:lower()) then hasName = true end
-            end
-            
-            -- Проверяем детей на наличие названия предмета
-            if not hasName then
-                for _, child in pairs(gui:GetChildren()) do
-                    if child:IsA("TextLabel") or child:IsA("TextButton") then
-                        if child.Text:lower():find(itemName:lower()) then
-                            hasName = true
-                            break
-                        end
-                    end
-                end
-            end
-            
-            if hasName then
-                foundItemFrame = gui
-                break
-            end
-        end
-    end
-    
-    if foundItemFrame then
-        -- Ищем кнопку "Buy" или "Craft" внутри
-        local buyBtn = nil
-        if foundItemFrame:IsA("TextButton") or foundItemFrame:IsA("ImageButton") then
-            buyBtn = foundItemFrame
-        else
-            for _, btn in pairs(foundItemFrame:GetDescendants()) do
-                if btn:IsA("TextButton") or btn:IsA("ImageButton") then
-                    local txt = btn.Text and btn.Text:lower() or ""
-                    local name = btn.Name:lower()
-                    if txt:find("buy") or txt:find("craft") or txt:find("purchase") or name:find("buy") or name:find("craft") or name:find("purchase") then
-                        buyBtn = btn
-                        break
-                    end
-                end
-            end
-        end
-        
-        -- Если нашли кнопку, кликаем по ней
-        local targetBtn = buyBtn or foundItemFrame
-        if targetBtn then
-            local absPos = targetBtn.AbsolutePosition
-            local absSize = targetBtn.AbsoluteSize
-            local centerX = absPos.X + (absSize.X / 2)
-            local centerY = absPos.Y + (absSize.Y / 2)
-            
-            -- Сначала пробуем события
-            pcall(function() targetBtn:Activated() end)
-            pcall(function() targetBtn.MouseButton1Click:Fire() end)
-            
-            -- Затем физический клик (самый надежный)
-            VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, true, game, 1)
-            task.wait(0.15)
-            VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
-            
-            print("[BSS Smart] Клик по кнопке покупки для:", itemName)
-            return true
-        end
-    end
-    
-    -- Если GUI не найден, шлем серверу событие (как fallback)
-    local events = ReplicatedStorage2:FindFirstChild("Events")
-    if events and events:FindFirstChild("ItemPackageEvent") then
-        events.ItemPackageEvent:InvokeServer("Purchase", {
-            ["Type"] = itemName,
-            ["Category"] = "Gear",
-            ["Amount"] = 1
-        })
-        return true
-    end
-    
-    return false
-end
-
-local Config = { AutoBuyEnabled = false }
-
-local function runShoppingLogic()
-    local currentHoney = getCurrentHoney()
-    print("[BSS Smart] Проверка баланса. Мёд:", currentHoney)
-
-    for itemName, data in pairs(ShopData) do
-        if currentHoney >= data.price then
-            local hasMats, missingMat, currentAmt, reqAmt = hasAllMaterials(data.materials)
-            
-            if hasMats then
-                print("[BSS Smart] Условия выполнены для:", itemName)
-                Rayfield:Notify({Title = "Крафт начат", Content = "Иду покупать " .. itemName})
-                
-                if moveToPosition(data.pos) then
-                    task.wait(1)
-                    if interactWithShop(data.location) then
-                        task.wait(1.5)
-                        purchaseItem(itemName)
-                        task.wait(2)
-                    end
-                end
-                break
-            else
-                print("[BSS Smart] Не хватает для", itemName, ". Нужно", missingMat, ": есть", currentAmt, "из", reqAmt)
-            end
-        end
-    end
-end
-
-local Tab = Window:CreateTab("Умный Крафт", nil)
-
-Tab:CreateToggle({
-    Name = "Включить авто-крафт",
-    CurrentValue = false,
-    Callback = function(Value) Config.AutoBuyEnabled = Value end,
-})
-
-Tab:CreateButton({
-    Name = "Проверить ресурсы (Клей, Яйца и т.д.)",
-    Callback = function()
-        local glue = getMaterialCount("Glue")
-        local eggs = getMaterialCount("Diamond Egg")
-        Rayfield:Notify({
-            Title = "Инвентарь", 
-            Content = string.format("Клей: %d | Алмазные яйца: %d", glue, eggs),
-            Duration = 5
-        })
-    end,
-})
-
-task.spawn(function()
-    while task.wait(5) do
-        if Config.AutoBuyEnabled then
-            pcall(runShoppingLogic)
-        end
     end
 end)
