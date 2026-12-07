@@ -1,4 +1,4 @@
--- BSS AutoFarm v13.3 (E-Press Quest Fix)
+-- BSS AutoFarm v13.4 (Bulletproof Quest Interaction)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -47,7 +47,7 @@ Instance.new("UIStroke", MainFrame).Color = Color3.fromRGB(50, 50, 50)
 local Title = Instance.new("TextLabel", MainFrame)
 Title.Size = UDim2.new(1, 0, 0, 35)
 Title.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-Title.Text = " BSS AutoFarm v13.3 [RightShift]"
+Title.Text = " BSS AutoFarm v13.4 [RightShift]"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
@@ -467,7 +467,7 @@ local function moveTo(targetPos, targetObj, timeout)
 end
 
 -- ============================================================
--- НОВАЯ ЛОГИКА ВЗАИМОДЕЙСТВИЯ (С НАЖАТИЕМ "E")
+-- МАКСИМАЛЬНО НАДЕЖНОЕ ВЗАИМОДЕЙСТВИЕ С NPC
 -- ============================================================
 local function interactWithNPC(npc, npcPos)
     if not npc then return false end
@@ -475,53 +475,46 @@ local function interactWithNPC(npc, npcPos)
     local hum, root = ch and ch:FindFirstChild("Humanoid"), ch and ch:FindFirstChild("HumanoidRootPart")
     if not hum or not root then return false end
 
-    -- 1. ЖЕСТКАЯ ОСТАНОВКА
+    -- 1. ЖЕСТКАЯ ОСТАНОВКА И ПОВОРОТ
     hum:MoveTo(root.Position)
-    hum.WalkSpeed = 0 -- Принудительно стопорим
-    task.wait(0.3)
-
-    -- 2. ПОВОРОТ К NPC (чтобы промпт появился в поле зрения)
+    hum.WalkSpeed = 0
     if npcPos then
         root.CFrame = CFrame.new(root.Position, Vector3.new(npcPos.X, root.Position.Y, npcPos.Z))
     end
-    task.wait(0.5)
-
-    -- 3. ПОИСК ПРОМПТА
-    local prompt = npc:FindFirstChildWhichIsA("ProximityPrompt", true)
-    if not prompt then
-        StatusBar.Text = "Error: No Prompt!"
-        hum.WalkSpeed = Settings.WalkSpeed
-        return false
-    end
-
-    -- Настраиваем дистанцию и включаем
-    prompt.Enabled = true
-    prompt.MaxActivationDistance = 20
-
-    -- 4. ПЕРВЫЙ МЕТОД: fireproximityprompt
-    local success = false
-    if fireproximityprompt then
-        local ok = pcall(function() fireproximityprompt(prompt) end)
-        if ok then success = true end
-    end
-
-    -- 5. ВТОРОЙ МЕТОД: Физическое нажатие "E" (Гарантированный способ)
-    pcall(function()
-        VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
-        task.wait(0.15)
-        VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
-    end)
-
-    -- 6. ТРЕТИЙ МЕТОД: Нативный InputHold
-    pcall(function()
-        prompt:InputHoldBegin()
-        task.wait(prompt.HoldDuration + 0.1)
-        prompt:InputHoldEnd()
-    end)
-
-    task.wait(2) -- Ждем открытия меню квеста
     
-    -- Возвращаем скорость
+    -- Ждем, пока сервер и клиент синхронизируются и покажется кнопка "E"
+    task.wait(0.8) 
+
+    -- 2. ПОИСК И НАСТРОЙКА ПРОМПТА
+    local prompt = npc:FindFirstChildWhichIsA("ProximityPrompt", true)
+    if prompt then
+        prompt.Enabled = true
+        prompt.MaxActivationDistance = 20
+        
+        -- МЕТОД 1: Встроенный в инжектор
+        if fireproximityprompt then
+            pcall(function() fireproximityprompt(prompt) end)
+        end
+        
+        -- МЕТОД 2: Физическое нажатие E
+        pcall(function()
+            VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+            task.wait(0.15)
+            VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+        end)
+
+        -- МЕТОД 3: Нативный InputHold (Работает лучше всего в BSS)
+        pcall(function()
+            prompt:InputHoldBegin()
+            task.wait(prompt.HoldDuration + 0.1)
+            prompt:InputHoldEnd()
+        end)
+    end
+
+    -- 3. ОЖИДАНИЕ (Даем время открыться меню квеста)
+    task.wait(2.5) 
+
+    -- 4. ВОЗВРАТ СКОРОСТИ
     hum.WalkSpeed = Settings.WalkSpeed
     return true
 end
@@ -601,13 +594,20 @@ task.spawn(function()
                         if moveTo(npcPos, nil, 25) then
                             StatusBar.Text = "Status: Pressing E..."
                             
+                            -- Сдаем квест
                             if Settings.AutoTurnInQuest then 
                                 interactWithNPC(npc, npcPos) 
                             end
+                            
+                            -- Небольшая пауза перед взятием
+                            task.wait(1)
+
+                            -- Берем квест
                             if Settings.AutoAcceptQuest then 
                                 interactWithNPC(npc, npcPos) 
                             end
                             
+                            -- Обновляем таймер, чтобы не бегать к нему каждую секунду
                             lastQuestCheck = tick()
                         end
                         actionTaken = true
