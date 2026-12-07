@@ -1,4 +1,4 @@
--- BSS AutoFarm v16.0 (Smooth Flight + Modern UI + Integrated Shop)
+-- BSS AutoFarm v16.2 (Priority Valuable Tokens + Smooth Flight)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -11,11 +11,11 @@ local LocalPlayer = Players.LocalPlayer
 local Settings = {
     AutoFarm = false, AutoDig = false, AutoConvert = true, 
     AutoQuest = false, AutoAcceptQuest = true, AutoTurnInQuest = true,
-    Noclip = false, WalkSpeed = 80, FlySpeed = 40, -- Новая настройка: скорость полета
+    Noclip = false, WalkSpeed = 80, FlySpeed = 40,
     SelectedField = "Sunflower Field",
     TargetQuestNPC = "Mother Bear", FieldCenter = nil, FieldSize = nil,
     MenuVisible = true, PotatoMode = false,
-    WalkTokens = true, TpTokens = false, IgnoreTokenName = "",
+    WalkTokens = true, TpTokens = false, 
     QuestCheckInterval = 10, ConvertDelay = 8,
     AutoBuyEnabled = false, BuyTarget = "Diamond Mask"
 }
@@ -25,7 +25,6 @@ local questNPCList = {
     "Mother Bear", "Black Bear", "Brown Bear", "Panda Bear", 
     "Science Bear", "Dapper Bear", "Polar Bear", "Spirit Bear", "Robo Bear"
 }
-local ignoredTokens = {}
 
 -- ============================================================
 -- 1. СОВРЕМЕННЫЙ ИНТЕРФЕЙС (MODERN UI)
@@ -47,10 +46,7 @@ MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
 MainFrame.Draggable = true
 Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 10)
-
-local UIStroke = Instance.new("UIStroke", MainFrame)
-UIStroke.Color = Color3.fromRGB(60, 60, 75)
-UIStroke.Thickness = 1
+Instance.new("UIStroke", MainFrame).Color = Color3.fromRGB(60, 60, 75)
 
 local TitleBar = Instance.new("Frame", MainFrame)
 TitleBar.Size = UDim2.new(1, 0, 0, 40)
@@ -62,7 +58,7 @@ local Title = Instance.new("TextLabel", TitleBar)
 Title.Size = UDim2.new(1, -20, 1, 0)
 Title.Position = UDim2.new(0, 15, 0, 0)
 Title.BackgroundTransparency = 1
-Title.Text = "BSS SMOOTH FLIGHT [v16]"
+Title.Text = "BSS SMOOTH FLIGHT [v16.2]"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
@@ -347,7 +343,7 @@ RunService.Stepped:Connect(function()
 end)
 
 -- ============================================================
--- 3. УМНЫЙ ПОЛЕТ (SMOOTH FLIGHT)
+-- 2. УМНЫЙ ПОЛЕТ (SMOOTH FLIGHT)
 -- ============================================================
 local function flyTo(targetPos, targetObj, timeout)
     local startTime = tick()
@@ -387,7 +383,6 @@ local function flyTo(targetPos, targetObj, timeout)
             return true
         end
 
-        -- Плавный полет к цели
         local dir = (targetPos - root.Position).Unit
         bv.Velocity = dir * Settings.FlySpeed
 
@@ -400,7 +395,53 @@ local function flyTo(targetPos, targetObj, timeout)
 end
 
 -- ============================================================
--- 4. ЛОГИКА ФАРМА
+-- 3. ПРИОРИТЕТ ЦЕННЫХ ТОКЕНОВ
+-- ============================================================
+local function isValuableToken(token)
+    local name = string.lower(token.Name)
+    -- Список самых ценных пасхалок
+    if string.find(name, "star") or 
+       string.find(name, "mythic") or 
+       string.find(name, "gummy") or
+       string.find(name, "secret") or
+       string.find(name, "gifted") then
+        return true
+    end
+    return false
+end
+
+local function getTokens(root)
+    local col = workspace:FindFirstChild("Collectibles")
+    if not col then return nil, nil end
+    
+    local insideToken, outsideToken = nil, nil
+    local valuableInside = nil
+    local dIn, dOut = math.huge, math.huge
+    
+    for _, it in ipairs(col:GetChildren()) do
+        local pos = it:IsA("BasePart") and it.Position or (it:IsA("Model") and it.PrimaryPart and it.PrimaryPart.Position)
+        
+        if pos then
+            local d = (pos - root.Position).Magnitude
+            if isInsideField(pos) then
+                -- ПРИОРИТЕТ: Если это ценная пасхалка, сразу берем ее вне очереди
+                if isValuableToken(it) then
+                    valuableInside = it
+                    break 
+                end
+                if d < dIn then dIn, insideToken = d, it end
+            else
+                if d < dOut then dOut, outsideToken = d, it end
+            end
+        end
+    end
+    
+    -- Возвращаем ценный токен (если нашли), иначе обычный
+    return valuableInside or insideToken, outsideToken
+end
+
+-- ============================================================
+-- 4. ОСТАЛЬНАЯ ЛОГИКА (ХИВ, NPC)
 -- ============================================================
 local function getHivePos()
     local hives = workspace:FindFirstChild("Honeycombs")
@@ -424,33 +465,6 @@ local function isInsideField(pos)
            math.abs(pos.Z - Settings.FieldCenter.Z) <= (Settings.FieldSize.Z/2 + 10)
 end
 
-local function isSecretToken(token)
-    local name = string.lower(token.Name)
-    if string.find(name, "secret") or string.find(name, "mythic") then return true end
-    return false
-end
-
-local function getTokens(root)
-    local col = workspace:FindFirstChild("Collectibles")
-    if not col then return nil, nil end
-    local inside, outside = nil, nil
-    local dIn, dOut = math.huge, math.huge
-    for _, it in ipairs(col:GetChildren()) do
-        if not isSecretToken(it) then
-            local pos = it:IsA("BasePart") and it.Position or (it:IsA("Model") and it.PrimaryPart and it.PrimaryPart.Position)
-            if pos then
-                local d = (pos - root.Position).Magnitude
-                if isInsideField(pos) then
-                    if d < dIn then dIn, inside = d, it end
-                else
-                    if d < dOut then dOut, outside = d, it end
-                end
-            end
-        end
-    end
-    return inside, outside
-end
-
 local function interactWithNPC(npc, npcPos)
     local ch = LocalPlayer.Character
     local hum, root = ch and ch:FindFirstChild("Humanoid"), ch and ch:FindFirstChild("HumanoidRootPart")
@@ -470,7 +484,7 @@ local function interactWithNPC(npc, npcPos)
 end
 
 -- ============================================================
--- 5. ЛОГИКА МАГАЗИНА
+-- 5. МАГАЗИН
 -- ============================================================
 local ShopPrices = {
     ["Diamond Mask"] = 5000000000, ["Bubble Mask"] = 2500000000,
@@ -491,7 +505,6 @@ local function doShopLogic()
     if honey >= price then
         StatusText.Text = "Status: Flying to shop for " .. targetItem
         local pos = ShopPos[targetItem]
-        
         if flyTo(pos, nil, 30) then
             local shopModel = workspace:FindFirstChild("Blue HQ", true) or workspace:FindFirstChild("Mountain Top Shop", true) or workspace:FindFirstChild("Spirit Bear", true)
             if shopModel then
@@ -502,18 +515,15 @@ local function doShopLogic()
                     task.wait(1.5)
                 end
             end
-            
             StatusText.Text = "Status: Trying to buy " .. targetItem
             local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
             local clicked = false
-            
             for _, obj in pairs(playerGui:GetDescendants()) do
                 if obj:IsA("TextButton") and obj.Visible then
                     local text = obj.Text:lower()
                     if text:find("buy") or text:find("craft") or text:find(targetItem:lower()) then
                         local absPos = obj.AbsolutePosition
                         local absSize = obj.AbsoluteSize
-                        
                         VirtualInputManager:SendMouseButtonEvent(absPos.X + absSize.X/2, absPos.Y + absSize.Y/2, 0, true, game, 1)
                         task.wait(0.1)
                         VirtualInputManager:SendMouseButtonEvent(absPos.X + absSize.X/2, absPos.Y + absSize.Y/2, 0, false, game, 1)
@@ -522,7 +532,6 @@ local function doShopLogic()
                     end
                 end
             end
-            
             if clicked then
                 StatusText.Text = "Status: Bought " .. targetItem
                 task.wait(2)
@@ -534,7 +543,7 @@ local function doShopLogic()
 end
 
 -- ============================================================
--- 6. ГЛАВНЫЕ ЦИКЛЫ
+-- 6. ЦИКЛЫ
 -- ============================================================
 task.spawn(function()
     local ev = ReplicatedStorage:FindFirstChild("Events")
@@ -565,7 +574,6 @@ task.spawn(function()
             if hum and root and Settings.AutoFarm then
                 local actionTaken = false
 
-                -- Конвертация
                 if Settings.AutoConvert and pol and cap and cap.Value > 0 and pol.Value >= (cap.Value * 0.98) then
                     IsConverting = true
                     local hPos = getHivePos()
@@ -582,7 +590,6 @@ task.spawn(function()
                     actionTaken = true
                 end
 
-                -- Квесты
                 if not actionTaken and Settings.AutoQuest and (tick() - lastQuestCheck > Settings.QuestCheckInterval) then
                     local npc, npcPos = nil, nil
                     local searchFolders = {workspace:FindFirstChild("NPCs"), workspace}
@@ -609,7 +616,7 @@ task.spawn(function()
                     end
                 end
 
-                -- Токены
+                -- ТОКЕНЫ
                 if not actionTaken then
                     local insideToken, outsideToken = getTokens(root)
                     if Settings.TpTokens and outsideToken then
@@ -620,19 +627,24 @@ task.spawn(function()
                     end
                     if not actionTaken and Settings.WalkTokens and insideToken then
                         local tPos = insideToken:IsA("BasePart") and insideToken.Position or insideToken.PrimaryPart.Position
-                        StatusText.Text = "Status: Flying to Token..."
+                        
+                        -- Если это ценный токен, пишем об этом в статусе
+                        if isValuableToken(insideToken) then
+                            StatusText.Text = "Status: GRABBING VALUABLE TOKEN!"
+                        else
+                            StatusText.Text = "Status: Collecting Token..."
+                        end
+                        
                         flyTo(tPos, insideToken, 8)
                         actionTaken = true
                     end
                 end
 
-                -- Патруль поля (плавный полет по случайным точкам)
                 if not actionTaken then
                     if Settings.FieldCenter and Settings.FieldSize then
                         local randX = Settings.FieldCenter.X + math.random(-(Settings.FieldSize.X/2 - 6), (Settings.FieldSize.X/2 - 6))
                         local randZ = Settings.FieldCenter.Z + math.random(-(Settings.FieldSize.Z/2 - 6), (Settings.FieldSize.Z/2 - 6))
                         StatusText.Text = "Status: Flying over " .. Settings.SelectedField
-                        -- Летим на чуть меньшей скорости для патрулирования
                         local oldSpeed = Settings.FlySpeed
                         Settings.FlySpeed = 25 
                         flyTo(Vector3.new(randX, Settings.FieldCenter.Y + 5, randZ), nil, 6)
