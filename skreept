@@ -1,4 +1,4 @@
--- BSS AutoFarm v12.0 (Stable Move + Auto Farm Fix)
+-- BSS AutoFarm v13.0 (Advanced Auto Quest)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -9,30 +9,34 @@ local Lighting = game:GetService("Lighting")
 local LocalPlayer = Players.LocalPlayer
 
 local Settings = {
-    AutoFarm = false, AutoDig = false, AutoConvert = true, AutoQuest = false,
+    AutoFarm = false, AutoDig = false, AutoConvert = true, 
+    AutoQuest = false, AutoAcceptQuest = true, AutoTurnInQuest = true,
     Noclip = false, WalkSpeed = 80, SelectedField = "Sunflower Field",
     TargetQuestNPC = "Mother Bear", FieldCenter = nil, FieldSize = nil,
     MenuVisible = true, PotatoMode = false,
-    WalkTokens = true, TpTokens = false,
-    IgnoreTokenName = ""
+    WalkTokens = true, TpTokens = false, IgnoreTokenName = "",
+    QuestCheckInterval = 10 -- Как часто проверять квесты (сек)
 }
 local IsConverting, ScriptRunning = false, true
-local lastQuestTime = 0
-local questInterval = 60
+local lastQuestCheck = 0
+local questNPCList = {
+    "Mother Bear", "Black Bear", "Brown Bear", "Panda Bear", 
+    "Science Bear", "Dapper Bear", "Polar Bear", "Spirit Bear", "Robo Bear"
+}
 local ignoredTokens = {}
 
--- ИНТЕРФЕЙС
+-- ИНТЕРФЕЙС (Черный, прямоугольный, с вкладками)
 local ok, uiParent = pcall(function() return gethui and gethui() or CoreGui end)
 if not ok or not uiParent then uiParent = LocalPlayer:WaitForChild("PlayerGui") end
-if uiParent:FindFirstChild("BSS_FarmV12") then uiParent:FindFirstChild("BSS_FarmV12"):Destroy() end
+if uiParent:FindFirstChild("BSS_FarmV13") then uiParent:FindFirstChild("BSS_FarmV13"):Destroy() end
 
 local ScreenGui = Instance.new("ScreenGui", uiParent)
-ScreenGui.Name = "BSS_FarmV12"
+ScreenGui.Name = "BSS_FarmV13"
 ScreenGui.ResetOnSpawn = false
 
 local MainFrame = Instance.new("Frame", ScreenGui)
-MainFrame.Size = UDim2.new(0, 320, 0, 520) 
-MainFrame.Position = UDim2.new(0.5, -160, 0.15, 0)
+MainFrame.Size = UDim2.new(0, 340, 0, 560) 
+MainFrame.Position = UDim2.new(0.5, -170, 0.15, 0)
 MainFrame.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
@@ -42,7 +46,7 @@ Instance.new("UIStroke", MainFrame).Color = Color3.fromRGB(50, 50, 50)
 local Title = Instance.new("TextLabel", MainFrame)
 Title.Size = UDim2.new(1, 0, 0, 35)
 Title.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-Title.Text = " BSS AutoFarm v12.0 [RightShift]"
+Title.Text = " BSS AutoFarm v13.0 [RightShift]"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
@@ -101,12 +105,12 @@ local function CreatePage()
     return frame
 end
 
-local Tab1, Tab2, Tab3, Tab4 = CreateTabBtn("Main", 0), CreateTabBtn("Fields", 0), CreateTabBtn("Quests", 0), CreateTabBtn("Visuals", 0)
-local Page1, Page2, Page3, Page4 = CreatePage(), CreatePage(), CreatePage(), CreatePage()
-local tabs, pages = {Tab1, Tab2, Tab3, Tab4}, {Page1, Page2, Page3, Page4}
+local Tab1, Tab2, Tab3, Tab4, Tab5 = CreateTabBtn("Main", 0), CreateTabBtn("Fields", 0), CreateTabBtn("Quests", 0), CreateTabBtn("Visuals", 0), CreateTabBtn("Tokens", 0)
+local Page1, Page2, Page3, Page4, Page5 = CreatePage(), CreatePage(), CreatePage(), CreatePage(), CreatePage()
+local tabs, pages = {Tab1, Tab2, Tab3, Tab4, Tab5}, {Page1, Page2, Page3, Page4, Page5}
 
 local function SwitchTab(index)
-    for i = 1, 4 do
+    for i = 1, 5 do
         tabs[i].BackgroundColor3 = (i == index) and Color3.fromRGB(30, 30, 30) or Color3.fromRGB(20, 20, 20)
         tabs[i].TextColor3 = (i == index) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(150, 150, 150)
         pages[i].Visible = (i == index)
@@ -116,6 +120,7 @@ Tab1.MouseButton1Click:Connect(function() SwitchTab(1) end)
 Tab2.MouseButton1Click:Connect(function() SwitchTab(2) end)
 Tab3.MouseButton1Click:Connect(function() SwitchTab(3) end)
 Tab4.MouseButton1Click:Connect(function() SwitchTab(4) end)
+Tab5.MouseButton1Click:Connect(function() SwitchTab(5) end)
 SwitchTab(1)
 
 local function createToggle(parent, text, def, cb)
@@ -143,7 +148,6 @@ local function createTextBox(parent, text, def, cb)
     box.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
     box.BorderSizePixel = 1
     box.BorderColor3 = Color3.fromRGB(50, 50, 50)
-    
     local lbl = Instance.new("TextLabel", box)
     lbl.Size = UDim2.new(0.4, 0, 1, 0)
     lbl.Position = UDim2.new(0.05, 0, 0, 0)
@@ -153,7 +157,6 @@ local function createTextBox(parent, text, def, cb)
     lbl.Font = Enum.Font.GothamBold
     lbl.TextSize = 12
     lbl.TextXAlignment = Enum.TextXAlignment.Left
-
     local input = Instance.new("TextBox", box)
     input.Size = UDim2.new(0.5, 0, 0, 26)
     input.Position = UDim2.new(0.45, 0, 0.14, 0)
@@ -165,9 +168,7 @@ local function createTextBox(parent, text, def, cb)
     input.TextSize = 12
     input.BorderSizePixel = 1
     input.BorderColor3 = Color3.fromRGB(80, 80, 80)
-    input.FocusLost:Connect(function()
-        cb(input.Text)
-    end)
+    input.FocusLost:Connect(function() cb(input.Text) end)
 end
 
 local function createStepper(parent, text, minV, maxV, step, def, cb)
@@ -246,9 +247,11 @@ local function createList(parent, title, items, default, callback)
     end)
 end
 
+-- ============================================================
+-- ВКЛАДКА MAIN
+-- ============================================================
 createToggle(Page1, "Auto Farm", false, function(v) 
     Settings.AutoFarm = v 
-    -- При включении авто-фарма, если поле не выбрано, берем текущее
     if v and (not Settings.FieldCenter or not Settings.FieldSize) then
         local zones = workspace:FindFirstChild("FlowerZones")
         if zones and zones:FindFirstChild(Settings.SelectedField) then
@@ -267,10 +270,10 @@ createToggle(Page1, "Auto Dig", false, function(v) Settings.AutoDig = v end)
 createToggle(Page1, "Auto Convert", true, function(v) Settings.AutoConvert = v end)
 createToggle(Page1, "Noclip (No Walls)", false, function(v) Settings.Noclip = v end)
 createStepper(Page1, "Speed", 16, 200, 10, Settings.WalkSpeed, function(v) Settings.WalkSpeed = v end)
-createToggle(Page1, "Walk Field Tokens", true, function(v) Settings.WalkTokens = v end)
-createToggle(Page1, "Teleport Outside Tokens", false, function(v) Settings.TpTokens = v end)
-createTextBox(Page1, "Ignore Token Name:", Settings.IgnoreTokenName, function(txt) Settings.IgnoreTokenName = txt end)
 
+-- ============================================================
+-- ВКЛАДКА FIELDS
+-- ============================================================
 createList(Page2, "Select Field:", 
     {"Sunflower Field", "Dandelion Field", "Mushroom Field", "Blue Flower Field", "Clover Field", "Bamboo Field", "Pine Tree Forest", "Strawberry Field", "Rose Field", "Cactus Field", "Pumpkin Patch", "Pineapple Patch", "Pepper Patch", "Mountain Top Field", "Coconut Field", "Spider Field"}, 
     Settings.SelectedField, 
@@ -284,13 +287,23 @@ createList(Page2, "Select Field:",
     end
 )
 
-createToggle(Page3, "Auto Quests", false, function(v) Settings.AutoQuest = v end)
-createList(Page3, "Select NPC:", 
-    {"Mother Bear", "Black Bear", "Brown Bear", "Panda Bear", "Science Bear", "Dapper Bear", "Polar Bear", "Spirit Bear", "Robo Bear"}, 
+-- ============================================================
+-- ВКЛАДКА QUESTS (ПРОДВИНУТАЯ СИСТЕМА)
+-- ============================================================
+createToggle(Page3, "Auto Quest System", false, function(v) Settings.AutoQuest = v end)
+createToggle(Page3, "Auto Accept Quest", true, function(v) Settings.AutoAcceptQuest = v end)
+createToggle(Page3, "Auto Turn In Quest", true, function(v) Settings.AutoTurnInQuest = v end)
+createStepper(Page3, "Quest Check Interval (sec)", 5, 60, 5, Settings.QuestCheckInterval, function(v) Settings.QuestCheckInterval = v end)
+
+createList(Page3, "Select Quest NPC:", 
+    questNPCList, 
     Settings.TargetQuestNPC, 
     function(name) Settings.TargetQuestNPC = name end
 )
 
+-- ============================================================
+-- ВКЛАДКА VISUALS
+-- ============================================================
 local particleConn
 local function applyUltraPotato(enable)
     Settings.PotatoMode = enable
@@ -323,6 +336,16 @@ local function applyUltraPotato(enable)
 end
 createToggle(Page4, "ULTRA POTATO GRAPHICS", false, function(v) applyUltraPotato(v) end)
 
+-- ============================================================
+-- ВКЛАДКА TOKENS
+-- ============================================================
+createToggle(Page5, "Walk Field Tokens", true, function(v) Settings.WalkTokens = v end)
+createToggle(Page5, "Teleport Outside Tokens", false, function(v) Settings.TpTokens = v end)
+createTextBox(Page5, "Ignore Token Name:", Settings.IgnoreTokenName, function(txt) Settings.IgnoreTokenName = txt end)
+
+-- ============================================================
+-- ЗАКРЫТИЕ И ХОТКЕИ
+-- ============================================================
 local CloseBtn = Instance.new("TextButton", MainFrame)
 CloseBtn.Size = UDim2.new(0, 60, 0, 30)
 CloseBtn.Position = UDim2.new(1, -60, 0, 0)
@@ -352,7 +375,52 @@ RunService.Stepped:Connect(function()
 end)
 
 -- ============================================================
--- СТАБИЛЬНАЯ ЛОГИКА
+-- ЛОГИКА КВЕСТОВ (ПРОДВИНУТАЯ)
+-- ============================================================
+local function getQuestNPC()
+    local targetName = string.lower(Settings.TargetQuestNPC):gsub("%s+", "")
+    local searchFolders = {workspace:FindFirstChild("NPCs"), workspace}
+    for _, folder in ipairs(searchFolders) do
+        if folder then
+            for _, obj in ipairs(folder:GetChildren()) do
+                if obj:IsA("Model") and string.find(string.lower(obj.Name):gsub("%s+", ""), targetName) then
+                    local hrp = obj:FindFirstChild("HumanoidRootPart") or obj.PrimaryPart or obj:FindFirstChild("Head") or obj:FindFirstChildWhichIsA("BasePart")
+                    if hrp then return obj, hrp.Position end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function fireQuestPrompt(npc)
+    local prompt = npc:FindFirstChildWhichIsA("ProximityPrompt", true)
+    if prompt then
+        if fireproximityprompt then
+            pcall(function() fireproximityprompt(prompt) end)
+        else
+            pcall(function()
+                prompt:InputHoldBegin()
+                task.wait(prompt.HoldDuration + 0.1)
+                prompt:InputHoldEnd()
+            end)
+        end
+        task.wait(1) -- Ждём ответа сервера
+    end
+end
+
+-- Проверка, есть ли у игрока активный квест от выбранного NPC
+local function hasActiveQuestFromNPC(npcName)
+    -- В BSS квесты хранятся в Player.Quests (или подобном). 
+    -- Если найти не удаётся, используем эвристику: если квест уже взят, 
+    -- повторное нажатие на промпт выдаст сообщение "You already have a quest".
+    -- Поэтому просто пробуем взять квест, если это не сработает - ничего страшного.
+    -- Для сдачи квеста проверяем, есть ли у NPC промпт с текстом "Complete" или "Turn In".
+    return false
+end
+
+-- ============================================================
+-- ОСНОВНЫЕ ФУНКЦИИ (ДВИЖЕНИЕ, КОНВЕРТАЦИЯ)
 -- ============================================================
 local function getHivePos()
     local hives = workspace:FindFirstChild("Honeycombs")
@@ -365,7 +433,6 @@ local function getHivePos()
             end
         end
     end
-    -- Резервный вариант (если улей не найден)
     local sp = LocalPlayer:FindFirstChild("SpawnPos")
     if sp and sp.Value then return sp.Value.Position + Vector3.new(0, 2, 0) end
     return nil
@@ -382,7 +449,6 @@ local function isSecretToken(token)
     local name = string.lower(token.Name)
     local ignoreStr = string.lower(Settings.IgnoreTokenName)
     if ignoreStr ~= "" and string.find(name, ignoreStr) then return true end
-    -- Встроенный игнор (только secret/mythic, убираем gummy/star)
     if string.find(name, "secret") or string.find(name, "mythic") then return true end
     return false
 end
@@ -421,7 +487,6 @@ local function getTokens(root)
     return insideToken, outsideToken
 end
 
--- УМНЫЙ FLY-MOVE (Без Pathfinding)
 local function moveTo(targetPos, targetObj, timeout)
     local startTime = tick()
     local ch = LocalPlayer.Character
@@ -435,7 +500,6 @@ local function moveTo(targetPos, targetObj, timeout)
     
     while tick() - startTime < (timeout or 10) do
         if not ScriptRunning or not Settings.AutoFarm then return false end
-        -- Если объект-цель исчез (собрали), выходим
         if targetObj and not targetObj.Parent then return true end
         
         ch = LocalPlayer.Character
@@ -445,11 +509,10 @@ local function moveTo(targetPos, targetObj, timeout)
         
         local dist = (root.Position - targetPos).Magnitude
         if dist < 6 then
-            hum:MoveTo(root.Position) -- Стоп
+            hum:MoveTo(root.Position)
             return true
         end
         
-        -- Анти-застревание
         if (root.Position - lastPos).Magnitude > 1 then
             lastPos = root.Position
             stuckTimer = tick()
@@ -464,7 +527,9 @@ local function moveTo(targetPos, targetObj, timeout)
     return false
 end
 
+-- ============================================================
 -- ЦИКЛ АВТО-КОПАНИЯ
+-- ============================================================
 task.spawn(function()
     local ev = ReplicatedStorage:FindFirstChild("Events")
     local tc = ev and ev:FindFirstChild("ToolCollect")
@@ -481,7 +546,9 @@ task.spawn(function()
     end
 end)
 
--- ГЛАВНЫЙ ЦИКЛ (ФАРМ)
+-- ============================================================
+-- ГЛАВНЫЙ ЦИКЛ (С УЛУЧШЕННЫМИ КВЕСТАМИ)
+-- ============================================================
 task.spawn(function()
     while ScriptRunning do
         local success, err = pcall(function()
@@ -513,31 +580,31 @@ task.spawn(function()
                     actionTaken = true
                 end
 
-                -- 2. КВЕСТЫ
-                if not actionTaken and Settings.AutoQuest and (tick() - lastQuestTime > questInterval) then
-                    local targetName = string.lower(Settings.TargetQuestNPC):gsub("%s+", "")
-                    local npc, npcPos = nil, nil
-                    local npcs = workspace:FindFirstChild("NPCs") or workspace
-                    for _, obj in ipairs(npcs:GetChildren()) do
-                        if obj:IsA("Model") and string.find(string.lower(obj.Name):gsub("%s+", ""), targetName) then
-                            local hrp = obj:FindFirstChild("HumanoidRootPart") or obj.PrimaryPart or obj:FindFirstChild("Head")
-                            if hrp then npc, npcPos = obj, hrp.Position break end
-                        end
-                    end
-
+                -- 2. ПРОДВИНУТАЯ СИСТЕМА КВЕСТОВ
+                if not actionTaken and Settings.AutoQuest and (tick() - lastQuestCheck > Settings.QuestCheckInterval) then
+                    local npc, npcPos = getQuestNPC()
                     if npc and npcPos then
-                        StatusBar.Text = "Status: Going to NPC..."
-                        if moveTo(npcPos, nil, 20) then
-                            local prompt = npc:FindFirstChildWhichIsA("ProximityPrompt", true)
-                            if prompt then
-                                if fireproximityprompt then pcall(function() fireproximityprompt(prompt) end)
-                                else pcall(function() prompt:InputHoldBegin(); task.wait(prompt.HoldDuration + 0.1); prompt:InputHoldEnd() end) end
+                        StatusBar.Text = "Status: Going to " .. Settings.TargetQuestNPC
+                        if moveTo(npcPos, nil, 25) then
+                            -- Подошли к NPC
+                            if Settings.AutoTurnInQuest then
+                                StatusBar.Text = "Status: Trying to turn in quest..."
+                                fireQuestPrompt(npc)
+                                task.wait(1)
                             end
-                            lastQuestTime = tick()
+                            
+                            if Settings.AutoAcceptQuest then
+                                StatusBar.Text = "Status: Trying to accept quest..."
+                                fireQuestPrompt(npc)
+                                task.wait(1)
+                            end
+                            
+                            lastQuestCheck = tick()
                         end
                         actionTaken = true
                     else
-                        lastQuestTime = tick() 
+                        StatusBar.Text = "Status: NPC not found!"
+                        lastQuestCheck = tick()
                     end
                 end
 
@@ -545,7 +612,6 @@ task.spawn(function()
                 if not actionTaken then
                     local insideToken, outsideToken = getTokens(root)
                     
-                    -- ТЕЛЕПОРТ ВНЕ ПОЛЯ
                     if Settings.TpTokens and outsideToken then
                         StatusBar.Text = "Status: Teleporting to Outside Token..."
                         local pos
@@ -565,7 +631,6 @@ task.spawn(function()
                         end
                     end
 
-                    -- ХОДЬБА В ПОЛЕ
                     if not actionTaken and Settings.WalkTokens and insideToken then
                         StatusBar.Text = "Status: Walking to Field Token..."
                         local tPos
