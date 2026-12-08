@@ -1,4 +1,4 @@
--- BSS AutoFarm v19.0 (Fully Working Toggles + Custom Keybind + Strict Noclip)
+-- BSS AutoFarm v20.0 (Location & Secret Ignore + Custom Keybind)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -16,9 +16,9 @@ local Settings = {
     TargetQuestNPC = "Mother Bear", FieldCenter = nil, FieldSize = nil,
     MenuVisible = true, PotatoMode = false,
     WalkTokens = true, TpTokens = false,
+    IgnoreHidden = true, -- НОВАЯ НАСТРОЙКА: Игнорировать скрытые токены из гайдов
     -- Фильтры предметов
     FarmPollen = true, FarmHoney = true, FarmNectar = true,
-    FarmGlue = true, FarmOil = true, FarmEnzymes = true,
     FarmGumdrops = true, FarmSnowflakes = true, FarmGingerbread = true,
     FarmBalloons = true, FarmBubbles = true, FarmFires = true,
     FarmMeteors = true, FarmLeaves = true, FarmMarks = true,
@@ -65,7 +65,7 @@ local Title = Instance.new("TextLabel", TitleBar)
 Title.Size = UDim2.new(1, -20, 1, 0)
 Title.Position = UDim2.new(0, 15, 0, 0)
 Title.BackgroundTransparency = 1
-Title.Text = "BSS MODERN HUB [v19.0]"
+Title.Text = "BSS MODERN HUB [v20.0]"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
@@ -156,7 +156,6 @@ Tab5.MouseButton1Click:Connect(function() SwitchTab(5) end)
 Tab6.MouseButton1Click:Connect(function() SwitchTab(6) end)
 SwitchTab(1)
 
--- ФУНКЦИЯ УХУДШЕНИЯ ГРАФИКИ (С ВОЗВРАТОМ)
 local function applyPotato(enable)
     if enable then
         Lighting.GlobalShadows = false
@@ -326,12 +325,9 @@ end)
 createToggle(Page1, "Noclip (Pass Through Walls)", false, function(v) 
     Settings.Noclip = v 
     StatusText.Text = "Status: Noclip " .. (v and "ON" or "OFF")
-    -- Если выключаем, возвращаем коллизию
     if not v and LocalPlayer.Character then
         for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
-            if part:IsA("BasePart") then
-                part.CanCollide = true
-            end
+            if part:IsA("BasePart") then part.CanCollide = true end
         end
     end
 end)
@@ -372,12 +368,10 @@ createDropdown(Page4, "Select Item to Buy:",
 )
 
 -- РАЗДЕЛ ITEMS
+createToggle(Page5, "IGNORE HIDDEN/SECRET TOKENS", true, function(v) Settings.IgnoreHidden = v end)
 createToggle(Page5, "Farm Pollen", true, function(v) Settings.FarmPollen = v end)
 createToggle(Page5, "Farm Honey", true, function(v) Settings.FarmHoney = v end)
 createToggle(Page5, "Farm Nectar", true, function(v) Settings.FarmNectar = v end)
-createToggle(Page5, "Farm Glue", true, function(v) Settings.FarmGlue = v end)
-createToggle(Page5, "Farm Oil", true, function(v) Settings.FarmOil = v end)
-createToggle(Page5, "Farm Enzymes", true, function(v) Settings.FarmEnzymes = v end)
 createToggle(Page5, "Farm Gumdrops", true, function(v) Settings.FarmGumdrops = v end)
 createToggle(Page5, "Farm Snowflakes", true, function(v) Settings.FarmSnowflakes = v end)
 createToggle(Page5, "Farm Gingerbread", true, function(v) Settings.FarmGingerbread = v end)
@@ -391,10 +385,7 @@ createToggle(Page5, "Farm Marks", true, function(v) Settings.FarmMarks = v end)
 -- MISC
 createToggle(Page6, "Walk Field Tokens", true, function(v) Settings.WalkTokens = v end)
 createToggle(Page6, "Teleport Outside Tokens", false, function(v) Settings.TpTokens = v end)
-
-createToggle(Page6, "ULTRA POTATO GRAPHICS", false, function(v) 
-    applyPotato(v) -- Теперь логика возврата при выключении работает!
-end)
+createToggle(Page6, "ULTRA POTATO GRAPHICS", false, function(v) applyPotato(v) end)
 
 -- КНОПКА НАЗНАЧЕНИЯ КЛАВИШИ
 local bindBtn = Instance.new("TextButton", Page6)
@@ -414,9 +405,6 @@ bindBtn.MouseButton1Click:Connect(function()
     bindBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
 end)
 
--- ============================================================
--- 2. ОБРАБОТКА ВВОДА
--- ============================================================
 UserInputService.InputBegan:Connect(function(inp, gp)
     if IsBindingKey then
         if inp.UserInputType == Enum.UserInputType.Keyboard then
@@ -434,22 +422,14 @@ UserInputService.InputBegan:Connect(function(inp, gp)
     end
 end)
 
--- ============================================================
--- 3. СТРОГИЙ NOCLIP
--- ============================================================
 RunService.Stepped:Connect(function()
     if Settings.Noclip and LocalPlayer.Character then
         for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
-            if part:IsA("BasePart") then
-                part.CanCollide = false 
-            end
+            if part:IsA("BasePart") then part.CanCollide = false end
         end
     end
 end)
 
--- ============================================================
--- 4. ПОЛЕТ И ХОДЬБА
--- ============================================================
 local function flyTo(targetPos, targetObj, timeout)
     local startTime = tick()
     local ch = LocalPlayer.Character
@@ -481,25 +461,15 @@ local function flyTo(targetPos, targetObj, timeout)
             hum:MoveTo(root.Position)
             return false
         end
-        if targetObj and not targetObj.Parent then
-            bv:Destroy()
-            return true
-        end
+        if targetObj and not targetObj.Parent then bv:Destroy(); return true end
 
         ch = LocalPlayer.Character
         hum = ch and ch:FindFirstChild("Humanoid")
         root = ch and ch:FindFirstChild("HumanoidRootPart")
-        if not hum or not root then
-            if bv then bv:Destroy() end
-            return false
-        end
+        if not hum or not root then if bv then bv:Destroy() end; return false end
 
         local dist = (root.Position - targetPos).Magnitude
-        if dist < 5 then
-            bv:Destroy()
-            hum:MoveTo(root.Position)
-            return true
-        end
+        if dist < 5 then bv:Destroy(); hum:MoveTo(root.Position); return true end
 
         local dir = (targetPos - root.Position).Unit
         bv.Velocity = dir * Settings.FlySpeed
@@ -512,19 +482,27 @@ local function flyTo(targetPos, targetObj, timeout)
 end
 
 -- ============================================================
--- 5. ЛОГИКА СБОРА (БЕЗ ПАСХАЛОК)
+-- ЛОГИКА ИГНОРИРОВАНИЯ (ИМЕНА И ЛОКАЦИИ)
 -- ============================================================
 local function isTokenEnabled(token)
+    if not Settings.WalkTokens then return false end
     local name = string.lower(token.Name)
-    -- Игнорируем пасхалки (Star, Mythic, Gummy) ВСЕГДА, как ты просил
-    if string.find(name, "star") or string.find(name, "mythic") or string.find(name, "gummy") then return false end
     
+    -- 1. Игнорируем пасхалки по ИМЕНАМ (из твоих скриншотов)
+    if Settings.IgnoreHidden then
+        local blacklist = {
+            "glue", "oil", "enzyme", "star", "jelly", "diamond", "gold", 
+            "moon", "seed", "strawberry", "pineapple", "ant", "ticket", "gift", "eggs"
+        }
+        for _, b in ipairs(blacklist) do
+            if string.find(name, b) then return false end
+        end
+    end
+    
+    -- 2. Проверяем тумблеры предметов
     if string.find(name, "pollen") and not Settings.FarmPollen then return false end
     if string.find(name, "honey") and not Settings.FarmHoney then return false end
     if string.find(name, "nectar") and not Settings.FarmNectar then return false end
-    if string.find(name, "glue") and not Settings.FarmGlue then return false end
-    if string.find(name, "oil") and not Settings.FarmOil then return false end
-    if string.find(name, "enzyme") and not Settings.FarmEnzymes then return false end
     if string.find(name, "gumdrop") and not Settings.FarmGumdrops then return false end
     if string.find(name, "snowflake") and not Settings.FarmSnowflakes then return false end
     if string.find(name, "gingerbread") and not Settings.FarmGingerbread then return false end
@@ -534,6 +512,18 @@ local function isTokenEnabled(token)
     if string.find(name, "meteor") and not Settings.FarmMeteors then return false end
     if string.find(name, "leaf") and not Settings.FarmLeaves then return false end
     if string.find(name, "mark") and not Settings.FarmMarks then return false end
+
+    -- 3. Игнорируем по ЛОКАЦИИ (Облака, крыши, далеко от поля)
+    if Settings.IgnoreHidden and Settings.FieldCenter then
+        local pos = token:IsA("BasePart") and token.Position or (token:IsA("Model") and token.PrimaryPart and token.PrimaryPart.Position)
+        if pos then
+            -- Если токен слишком высоко (на облаке или крыше)
+            if pos.Y > (Settings.FieldCenter.Y + 50) then return false end
+            -- Если токен далеко от поля (в лабиринте или пещере)
+            if (pos - Settings.FieldCenter).Magnitude > (Settings.FieldSize.Magnitude / 1.2) then return false end
+        end
+    end
+
     return true
 end
 
@@ -556,7 +546,7 @@ local function getBestToken(root)
 end
 
 -- ============================================================
--- 6. ВСПОМОГАТЕЛЬНЫЕ
+-- ВСПОМОГАТЕЛЬНЫЕ
 -- ============================================================
 local function getHivePos()
     local hives = workspace:FindFirstChild("Honeycombs")
@@ -593,7 +583,7 @@ local function interactWithNPC(npc, npcPos)
 end
 
 -- ============================================================
--- 7. ЦИКЛЫ
+-- ЦИКЛЫ
 -- ============================================================
 task.spawn(function()
     local ev = ReplicatedStorage:FindFirstChild("Events")
@@ -670,7 +660,7 @@ task.spawn(function()
                     local bestToken = getBestToken(root)
                     if bestToken then
                         local pos = bestToken:IsA("BasePart") and bestToken.Position or bestToken.PrimaryPart.Position
-                        StatusText.Text = "Status: Collecting Token..."
+                        StatusText.Text = "Status: Collecting Safe Token..."
                         flyTo(pos, bestToken, 8)
                         actionTaken = true
                     end
