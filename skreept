@@ -1,4 +1,4 @@
--- BSS AutoFarm v22.5 (Ghost Silhouette Filter + No Jump)
+-- BSS AutoFarm v23.0 (Sprout Priority Farming + Field Filter)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -23,7 +23,18 @@ local Settings = {
     FarmMeteors = true, FarmLeaves = true, FarmMarks = true,
     QuestCheckInterval = 10, ConvertDelay = 8,
     AutoBuyEnabled = false, BuyTarget = "Diamond Mask",
-    ToggleKey = Enum.KeyCode.RightShift
+    ToggleKey = Enum.KeyCode.RightShift,
+    
+    -- НОВЫЕ НАСТРОЙКИ ДЛЯ РОСТКОВ
+    FarmSprouts = true,
+    AllowedSproutFields = {
+        ["Sunflower Field"] = true, ["Dandelion Field"] = true, ["Mushroom Field"] = true,
+        ["Blue Flower Field"] = true, ["Clover Field"] = true, ["Bamboo Field"] = true,
+        ["Pine Tree Forest"] = true, ["Strawberry Field"] = true, ["Rose Field"] = true,
+        ["Cactus Field"] = true, ["Pumpkin Patch"] = true, ["Pineapple Patch"] = true,
+        ["Pepper Patch"] = true, ["Mountain Top Field"] = true, ["Coconut Field"] = true,
+        ["Spider Field"] = true
+    }
 }
 local IsConverting, ScriptRunning, IsBindingKey = false, true, false
 local lastQuestCheck, lastShopCheck = 0, 0
@@ -43,8 +54,8 @@ ScreenGui.ResetOnSpawn = false
 ScreenGui.Parent = uiParent
 
 local MainFrame = Instance.new("Frame", ScreenGui)
-MainFrame.Size = UDim2.new(0, 440, 0, 500) 
-MainFrame.Position = UDim2.new(0.5, -220, 0.15, 0)
+MainFrame.Size = UDim2.new(0, 440, 0, 540) -- Увеличили высоту для новой вкладки
+MainFrame.Position = UDim2.new(0.5, -220, 0.1, 0)
 MainFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
@@ -62,7 +73,7 @@ local Title = Instance.new("TextLabel", TitleBar)
 Title.Size = UDim2.new(1, -20, 1, 0)
 Title.Position = UDim2.new(0, 15, 0, 0)
 Title.BackgroundTransparency = 1
-Title.Text = "BSS MODERN HUB [v22.5]"
+Title.Text = "BSS MODERN HUB [v23.0]"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
@@ -98,12 +109,12 @@ ContentArea.BackgroundTransparency = 1
 
 local function CreateTabBtn(name, order)
     local btn = Instance.new("TextButton", TabBar)
-    btn.Size = UDim2.new(0.185, 0, 1, 0)
+    btn.Size = UDim2.new(0.16, 0, 1, 0) -- Уменьшили ширину, чтобы влезло 6 вкладок
     btn.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
     btn.Text = name
     btn.TextColor3 = Color3.fromRGB(150, 150, 160)
     btn.Font = Enum.Font.GothamBold
-    btn.TextSize = 12
+    btn.TextSize = 11
     btn.BorderSizePixel = 0
     btn.LayoutOrder = order
     btn.AutoButtonColor = false
@@ -128,12 +139,13 @@ local function CreatePage()
     return frame
 end
 
-local Tab1, Tab2, Tab3, Tab4, Tab5, Tab6 = CreateTabBtn("Farm", 1), CreateTabBtn("Fields", 2), CreateTabBtn("Quests", 3), CreateTabBtn("Shop", 4), CreateTabBtn("Items", 5), CreateTabBtn("Misc", 6)
-local Page1, Page2, Page3, Page4, Page5, Page6 = CreatePage(), CreatePage(), CreatePage(), CreatePage(), CreatePage(), CreatePage()
-local tabs, pages = {Tab1, Tab2, Tab3, Tab4, Tab5, Tab6}, {Page1, Page2, Page3, Page4, Page5, Page6}
+-- Добавили вкладку "Sprouts"
+local Tab1, Tab2, Tab3, Tab4, Tab5, Tab6, Tab7 = CreateTabBtn("Farm", 1), CreateTabBtn("Fields", 2), CreateTabBtn("Quests", 3), CreateTabBtn("Shop", 4), CreateTabBtn("Items", 5), CreateTabBtn("Sprouts", 6), CreateTabBtn("Misc", 7)
+local Page1, Page2, Page3, Page4, Page5, Page6, Page7 = CreatePage(), CreatePage(), CreatePage(), CreatePage(), CreatePage(), CreatePage(), CreatePage()
+local tabs, pages = {Tab1, Tab2, Tab3, Tab4, Tab5, Tab6, Tab7}, {Page1, Page2, Page3, Page4, Page5, Page6, Page7}
 
 local function SwitchTab(index)
-    for i = 1, 6 do
+    for i = 1, 7 do
         if i == index then
             tabs[i].BackgroundColor3 = Color3.fromRGB(130, 80, 255)
             tabs[i].TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -151,6 +163,7 @@ Tab3.MouseButton1Click:Connect(function() SwitchTab(3) end)
 Tab4.MouseButton1Click:Connect(function() SwitchTab(4) end)
 Tab5.MouseButton1Click:Connect(function() SwitchTab(5) end)
 Tab6.MouseButton1Click:Connect(function() SwitchTab(6) end)
+Tab7.MouseButton1Click:Connect(function() SwitchTab(7) end)
 SwitchTab(1)
 
 local function applyPotato(enable)
@@ -289,7 +302,50 @@ local function createDropdown(parent, title, items, default, callback)
     end)
 end
 
--- ЗАПОЛНЕНИЕ
+-- ФУНКЦИЯ ДЛЯ СПИСКА ПОЛЕЙ (ЧЕКБОКСЫ)
+local function createFieldChecklist(parent, title, allowedTable, callback)
+    local lbl = Instance.new("TextLabel", parent)
+    lbl.Size = UDim2.new(0.95, 0, 0, 18)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = title
+    lbl.TextColor3 = Color3.fromRGB(130, 80, 255)
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 12
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+
+    local frame = Instance.new("ScrollingFrame", parent)
+    frame.Size = UDim2.new(0.95, 0, 0, 200)
+    frame.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
+    frame.BorderSizePixel = 0
+    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 6)
+    frame.ScrollBarThickness = 4
+    local list = Instance.new("UIListLayout", frame)
+    list.Padding = UDim.new(0, 4)
+
+    for fieldName, _ in pairs(allowedTable) do
+        local btn = Instance.new("TextButton", frame)
+        btn.Size = UDim2.new(1, -6, 0, 28)
+        btn.BackgroundColor3 = allowedTable[fieldName] and Color3.fromRGB(130, 80, 255) or Color3.fromRGB(35, 35, 45)
+        btn.Text = fieldName
+        btn.TextColor3 = Color3.new(1, 1, 1)
+        btn.Font = Enum.Font.GothamSemibold
+        btn.TextSize = 12
+        btn.BorderSizePixel = 0
+        btn.AutoButtonColor = false
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 4)
+        
+        btn.MouseButton1Click:Connect(function()
+            allowedTable[fieldName] = not allowedTable[fieldName]
+            btn.BackgroundColor3 = allowedTable[fieldName] and Color3.fromRGB(130, 80, 255) or Color3.fromRGB(35, 35, 45)
+            callback(fieldName, allowedTable[fieldName])
+        end)
+    end
+    list:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        frame.CanvasSize = UDim2.new(0, 0, 0, list.AbsoluteContentSize.Y + 10)
+    end)
+end
+
+-- ЗАПОЛНЕНИЕ ВКЛАДОК
 createToggle(Page1, "Auto Farm", false, function(v) 
     Settings.AutoFarm = v 
     if v and (not Settings.FieldCenter or not Settings.FieldSize) then
@@ -357,11 +413,17 @@ createToggle(Page5, "Farm Meteors", true, function(v) Settings.FarmMeteors = v e
 createToggle(Page5, "Farm Leaves", true, function(v) Settings.FarmLeaves = v end)
 createToggle(Page5, "Farm Marks", true, function(v) Settings.FarmMarks = v end)
 
-createToggle(Page6, "Walk Field Tokens", true, function(v) Settings.WalkTokens = v end)
-createToggle(Page6, "Teleport Outside Tokens", false, function(v) Settings.TpTokens = v end)
-createToggle(Page6, "ULTRA POTATO GRAPHICS", false, function(v) applyPotato(v) end)
+-- ВКЛАДКА SPROUTS
+createToggle(Page6, "Farm Sprouts (Priority)", true, function(v) Settings.FarmSprouts = v end)
+createFieldChecklist(Page6, "Allowed Sprout Fields:", Settings.AllowedSproutFields, function(field, state)
+    -- Можно добавить логику, если нужно
+end)
 
-local bindBtn = Instance.new("TextButton", Page6)
+createToggle(Page7, "Walk Field Tokens", true, function(v) Settings.WalkTokens = v end)
+createToggle(Page7, "Teleport Outside Tokens", false, function(v) Settings.TpTokens = v end)
+createToggle(Page7, "ULTRA POTATO GRAPHICS", false, function(v) applyPotato(v) end)
+
+local bindBtn = Instance.new("TextButton", Page7)
 bindBtn.Size = UDim2.new(0.95, 0, 0, 38)
 bindBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
 bindBtn.Text = "Bind UI Key: " .. Settings.ToggleKey.Name
@@ -401,7 +463,7 @@ RunService.Stepped:Connect(function()
 end)
 
 -- ============================================================
--- ДВИЖЕНИЕ: ПОЛЕТ И ХОДЬБА
+-- ДВИЖЕНИЕ
 -- ============================================================
 local function flyTo(targetPos, targetObj, timeout)
     local startTime = tick()
@@ -456,8 +518,6 @@ local function walkTo(targetPos, targetObj, timeout)
     if not hum or not root then return false end
 
     hum.WalkSpeed = Settings.WalkSpeed
-    
-    -- Выравниваем высоту Y, чтобы персонаж не прыгал
     local adjustedTarget = Vector3.new(targetPos.X, root.Position.Y, targetPos.Z)
     hum:MoveTo(adjustedTarget)
     
@@ -482,7 +542,6 @@ local function walkTo(targetPos, targetObj, timeout)
             return true
         end
 
-        -- Прыжок ТОЛЬКО если застрял (4 секунды)
         if (root.Position - lastPos).Magnitude > 1 then
             lastPos = root.Position
             stuckTimer = tick()
@@ -499,10 +558,54 @@ local function walkTo(targetPos, targetObj, timeout)
 end
 
 -- ============================================================
--- ФИЛЬТР ТОКЕНОВ (С ГЛУШИЛКОЙ ДЛЯ ПРИЗРАКОВ)
+-- ПОИСК РОСТКОВ (SPROUTS)
+-- ============================================================
+local function getActiveSprout(rootPos)
+    if not Settings.FarmSprouts then return nil end
+    local particles = workspace:FindFirstChild("Particles")
+    if not particles then return nil end
+
+    local nearestSprout = nil
+    local shortestDist = math.huge
+
+    for _, obj in ipairs(particles:GetChildren()) do
+        -- Ростки обычно называются "Sprout" или содержат это слово
+        if string.find(string.lower(obj.Name), "sprout") then
+            local sproutPos = obj:IsA("BasePart") and obj.Position or (obj:IsA("Model") and obj.PrimaryPart and obj.PrimaryPart.Position)
+            if sproutPos then
+                -- Определяем, на каком поле находится росток
+                local fieldName = nil
+                local zones = workspace:FindFirstChild("FlowerZones")
+                if zones then
+                    for zoneName, zone in pairs(zones:GetChildren()) do
+                        if zone:IsA("BasePart") then
+                            local distToZone = (sproutPos - zone.Position).Magnitude
+                            if distToZone <= zone.Size.Magnitude / 2 + 20 then
+                                fieldName = zoneName
+                                break
+                            end
+                        end
+                    end
+                end
+
+                -- Если поле найдено и оно разрешено, рассматриваем этот росток
+                if fieldName and Settings.AllowedSproutFields[fieldName] then
+                    local dist = (sproutPos - rootPos).Magnitude
+                    if dist < shortestDist then
+                        shortestDist = dist
+                        nearestSprout = obj
+                    end
+                end
+            end
+        end
+    end
+    return nearestSprout
+end
+
+-- ============================================================
+-- ФИЛЬТР ТОКЕНОВ (БЕЗ ПРИЗРАКОВ)
 -- ============================================================
 local function isGhostToken(token)
-    -- Проверяем, не призрак ли это
     if token:IsA("BasePart") then
         if token.Transparency > 0.1 then return true end
     elseif token:IsA("Model") then
@@ -513,18 +616,15 @@ local function isGhostToken(token)
                 break
             end
         end
-        if not hasVisiblePart then return true end -- Если все части прозрачные, это призрак
+        if not hasVisiblePart then return true end
     end
     return false
 end
 
 local function isTokenEnabled(token)
     if not Settings.WalkTokens then return false end
-    
-    -- 1. Если это призрак, жестко игнорируем
     if isGhostToken(token) then return false end
     
-    -- 2. Если включен IgnoreHidden, проверяем черный список
     if Settings.IgnoreHidden then
         local name = string.lower(token.Name)
         local blacklist = {
@@ -536,7 +636,6 @@ local function isTokenEnabled(token)
             if string.find(name, b) then return false end
         end
 
-        -- Проверяем BillboardGui (текст над токеном)
         local gui = token:FindFirstChildWhichIsA("BillboardGui", true)
         if gui then
             for _, desc in ipairs(gui:GetDescendants()) do
@@ -549,7 +648,6 @@ local function isTokenEnabled(token)
             end
         end
 
-        -- Проверка по высоте (выше 35 стадов от поля = облако/крыша)
         local pos = token:IsA("BasePart") and token.Position or (token:IsA("Model") and token.PrimaryPart and token.PrimaryPart.Position)
         if pos and Settings.FieldCenter then
             if pos.Y > (Settings.FieldCenter.Y + 35) then return false end
@@ -557,7 +655,6 @@ local function isTokenEnabled(token)
         end
     end
     
-    -- 3. Проверка тумблеров предметов
     local name = string.lower(token.Name)
     if string.find(name, "pollen") and not Settings.FarmPollen then return false end
     if string.find(name, "honey") and not Settings.FarmHoney then return false end
@@ -659,7 +756,21 @@ task.spawn(function()
             if hum and root and Settings.AutoFarm then
                 local actionTaken = false
 
-                if Settings.AutoConvert and pol and cap and cap.Value > 0 and pol.Value >= (cap.Value * 0.98) then
+                -- 0. ПРИОРИТЕТ: СБОР РОСТКОВ (если рюкзак не полон)
+                if Settings.FarmSprouts and (not pol or not cap or pol.Value < cap.Value * 0.95) then
+                    local activeSprout = getActiveSprout(root.Position)
+                    if activeSprout then
+                        StatusText.Text = "Status: PRIORITY! Flying to Sprout..."
+                        local sproutPos = activeSprout:IsA("BasePart") and activeSprout.Position or activeSprout.PrimaryPart.Position
+                        flyTo(sproutPos, activeSprout, 25)
+                        -- После подлёта немного машем, чтобы активировать сбор
+                        task.wait(1)
+                        actionTaken = true
+                    end
+                end
+
+                -- 1. КОНВЕРТАЦИЯ
+                if not actionTaken and Settings.AutoConvert and pol and cap and cap.Value > 0 and pol.Value >= (cap.Value * 0.98) then
                     IsConverting = true
                     local hPos = getHivePos()
                     if hPos then
@@ -675,6 +786,7 @@ task.spawn(function()
                     actionTaken = true
                 end
 
+                -- 2. КВЕСТЫ
                 if not actionTaken and Settings.AutoQuest and (tick() - lastQuestCheck > Settings.QuestCheckInterval) then
                     local npc, npcPos = nil, nil
                     local searchFolders = {workspace:FindFirstChild("NPCs"), workspace}
@@ -701,14 +813,15 @@ task.spawn(function()
                     end
                 end
 
-                local inField = false
-                if Settings.FieldCenter and Settings.FieldSize then
-                    local distToCenter = (root.Position - Settings.FieldCenter).Magnitude
-                    local fieldRadius = Settings.FieldSize.Magnitude / 2
-                    if distToCenter <= fieldRadius + 15 then inField = true end
-                end
-
+                -- 3. ТОКЕНЫ И ПАТРУЛЬ
                 if not actionTaken then
+                    local inField = false
+                    if Settings.FieldCenter and Settings.FieldSize then
+                        local distToCenter = (root.Position - Settings.FieldCenter).Magnitude
+                        local fieldRadius = Settings.FieldSize.Magnitude / 2
+                        if distToCenter <= fieldRadius + 15 then inField = true end
+                    end
+
                     local bestToken = getBestToken(root)
                     
                     if inField then
