@@ -1,4 +1,4 @@
--- BSS AutoFarm v17.0 (Fixed Buttons + WalkSpeed + Item Farm)
+-- BSS AutoFarm v18.0 (Custom Keybind + Strict Noclip + Potato Graphics)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -16,17 +16,17 @@ local Settings = {
     TargetQuestNPC = "Mother Bear", FieldCenter = nil, FieldSize = nil,
     MenuVisible = true, PotatoMode = false,
     WalkTokens = true, TpTokens = false,
-    -- Новые настройки для фарма предметов
+    -- Фильтры для предметов (без пасхалок)
     FarmPollen = true, FarmHoney = true, FarmNectar = true,
     FarmGlue = true, FarmOil = true, FarmEnzymes = true,
-    FarmStarJelly = true, FarmMythicEgg = true, FarmGumdrops = true,
-    FarmSnowflakes = true, FarmGingerbread = true,
+    FarmGumdrops = true, FarmSnowflakes = true, FarmGingerbread = true,
     FarmBalloons = true, FarmBubbles = true, FarmFires = true,
     FarmMeteors = true, FarmLeaves = true, FarmMarks = true,
     QuestCheckInterval = 10, ConvertDelay = 8,
-    AutoBuyEnabled = false, BuyTarget = "Diamond Mask"
+    AutoBuyEnabled = false, BuyTarget = "Diamond Mask",
+    ToggleKey = Enum.KeyCode.RightShift -- Кнопка для скрытия меню
 }
-local IsConverting, ScriptRunning = false, true
+local IsConverting, ScriptRunning, IsBindingKey = false, true, false
 local lastQuestCheck, lastShopCheck = 0, 0
 local questNPCList = {
     "Mother Bear", "Black Bear", "Brown Bear", "Panda Bear", 
@@ -34,7 +34,7 @@ local questNPCList = {
 }
 
 -- ============================================================
--- 1. СОВРЕМЕННЫЙ ИНТЕРФЕЙС (ИСПРАВЛЕННЫЕ КНОПКИ)
+-- 1. СОВРЕМЕННЫЙ ИНТЕРФЕЙС
 -- ============================================================
 local ok, uiParent = pcall(function() return gethui and gethui() or CoreGui end)
 if not ok or not uiParent then uiParent = LocalPlayer:WaitForChild("PlayerGui") end
@@ -65,7 +65,7 @@ local Title = Instance.new("TextLabel", TitleBar)
 Title.Size = UDim2.new(1, -20, 1, 0)
 Title.Position = UDim2.new(0, 15, 0, 0)
 Title.BackgroundTransparency = 1
-Title.Text = "BSS MODERN HUB [v17.0]"
+Title.Text = "BSS MODERN HUB [v18.0]"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
@@ -86,7 +86,6 @@ StatusText.TextColor3 = Color3.fromRGB(130, 80, 255)
 StatusText.Font = Enum.Font.GothamSemibold
 StatusText.TextSize = 12
 
--- Вкладки
 local TabBar = Instance.new("Frame", MainFrame)
 TabBar.Size = UDim2.new(1, -20, 0, 35)
 TabBar.Position = UDim2.new(0, 10, 0, 50)
@@ -157,7 +156,6 @@ Tab5.MouseButton1Click:Connect(function() SwitchTab(5) end)
 Tab6.MouseButton1Click:Connect(function() SwitchTab(6) end)
 SwitchTab(1)
 
--- Исправленные элементы управления (теперь срабатывают)
 local function createToggle(parent, text, def, cb)
     local btn = Instance.new("TextButton", parent)
     btn.Size = UDim2.new(0.95, 0, 0, 38)
@@ -281,9 +279,7 @@ createToggle(Page1, "Auto Farm", false, function(v)
 end)
 createToggle(Page1, "Auto Dig", false, function(v) Settings.AutoDig = v end)
 createToggle(Page1, "Auto Convert", true, function(v) Settings.AutoConvert = v end)
-createToggle(Page1, "Noclip (No Walls)", false, function(v) Settings.Noclip = v end)
-
--- НОВЫЙ ПОЛЗУНОК СКОРОСТИ ХОДЬБЫ
+createToggle(Page1, "Noclip (Pass Through Walls)", false, function(v) Settings.Noclip = v end) -- Полный Noclip
 createStepper(Page1, "Walk Speed", 16, 200, 5, Settings.WalkSpeed, function(v) Settings.WalkSpeed = v end)
 createStepper(Page1, "Fly Speed", 10, 100, 5, Settings.FlySpeed, function(v) Settings.FlySpeed = v end)
 createStepper(Page1, "Convert Delay (sec)", 2, 30, 1, Settings.ConvertDelay, function(v) Settings.ConvertDelay = v end)
@@ -319,69 +315,100 @@ createDropdown(Page4, "Select Item to Buy:",
     function(name) Settings.BuyTarget = name end
 )
 
--- НОВЫЙ РАЗДЕЛ: FARM ITEMS
-createToggle(Page5, "Farm Pollen (Пыльца)", true, function(v) Settings.FarmPollen = v end)
-createToggle(Page5, "Farm Honey (Мед)", true, function(v) Settings.FarmHoney = v end)
-createToggle(Page5, "Farm Nectar (Нектар)", true, function(v) Settings.FarmNectar = v end)
-createToggle(Page5, "Farm Glue (Клей)", true, function(v) Settings.FarmGlue = v end)
-createToggle(Page5, "Farm Oil (Масло)", true, function(v) Settings.FarmOil = v end)
-createToggle(Page5, "Farm Enzymes (Ферменты)", true, function(v) Settings.FarmEnzymes = v end)
-createToggle(Page5, "Farm Star Jelly", true, function(v) Settings.FarmStarJelly = v end)
-createToggle(Page5, "Farm Mythic Egg", true, function(v) Settings.FarmMythicEgg = v end)
-createToggle(Page5, "Farm Gumdrops (Леденцы)", true, function(v) Settings.FarmGumdrops = v end)
-createToggle(Page5, "Farm Snowflakes (Снежинки)", true, function(v) Settings.FarmSnowflakes = v end)
-createToggle(Page5, "Farm Gingerbread (Пряники)", true, function(v) Settings.FarmGingerbread = v end)
-createToggle(Page5, "Farm Balloons (Шары)", true, function(v) Settings.FarmBalloons = v end)
-createToggle(Page5, "Farm Bubbles (Пузыри)", true, function(v) Settings.FarmBubbles = v end)
-createToggle(Page5, "Farm Fires (Огни)", true, function(v) Settings.FarmFires = v end)
-createToggle(Page5, "Farm Meteors (Метеоры)", true, function(v) Settings.FarmMeteors = v end)
-createToggle(Page5, "Farm Leaves (Листья)", true, function(v) Settings.FarmLeaves = v end)
-createToggle(Page5, "Farm Marks (Следы)", true, function(v) Settings.FarmMarks = v end)
+-- РАЗДЕЛ ITEMS (БЕЗ ПАСХАЛОК)
+createToggle(Page5, "Farm Pollen", true, function(v) Settings.FarmPollen = v end)
+createToggle(Page5, "Farm Honey", true, function(v) Settings.FarmHoney = v end)
+createToggle(Page5, "Farm Nectar", true, function(v) Settings.FarmNectar = v end)
+createToggle(Page5, "Farm Glue", true, function(v) Settings.FarmGlue = v end)
+createToggle(Page5, "Farm Oil", true, function(v) Settings.FarmOil = v end)
+createToggle(Page5, "Farm Enzymes", true, function(v) Settings.FarmEnzymes = v end)
+createToggle(Page5, "Farm Gumdrops", true, function(v) Settings.FarmGumdrops = v end)
+createToggle(Page5, "Farm Snowflakes", true, function(v) Settings.FarmSnowflakes = v end)
+createToggle(Page5, "Farm Gingerbread", true, function(v) Settings.FarmGingerbread = v end)
+createToggle(Page5, "Farm Balloons", true, function(v) Settings.FarmBalloons = v end)
+createToggle(Page5, "Farm Bubbles", true, function(v) Settings.FarmBubbles = v end)
+createToggle(Page5, "Farm Fires", true, function(v) Settings.FarmFires = v end)
+createToggle(Page5, "Farm Meteors", true, function(v) Settings.FarmMeteors = v end)
+createToggle(Page5, "Farm Leaves", true, function(v) Settings.FarmLeaves = v end)
+createToggle(Page5, "Farm Marks", true, function(v) Settings.FarmMarks = v end)
 
+-- MISC (ГРАФИКА И КНОПКА СКРЫТИЯ)
 createToggle(Page6, "Walk Field Tokens", true, function(v) Settings.WalkTokens = v end)
 createToggle(Page6, "Teleport Outside Tokens", false, function(v) Settings.TpTokens = v end)
-createToggle(Page6, "ULTRA POTATO GRAPHICS", false, function(v) 
-    if v then
+
+-- ФУНКЦИЯ POTATO GRAPHICS
+local function applyPotato(enable)
+    if enable then
         Lighting.GlobalShadows = false
         Lighting.FogEnd = 9e9
+        Lighting.Brightness = 1
+        for _, v in pairs(workspace:GetDescendants()) do
+            if v:IsA("ParticleEmitter") or v:IsA("Smoke") or v:IsA("Fire") or v:IsA("Sparkles") or v:IsA("Trail") or v:IsA("Beam") then
+                v.Enabled = false
+            elseif v:IsA("Decal") or v:IsA("Texture") then
+                v.Transparency = 1
+            elseif v:IsA("BasePart") then
+                v.Material = Enum.Material.SmoothPlastic
+                v.CastShadow = false
+            end
+        end
         pcall(function() UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.QualityLevel1 end)
     end
+end
+createToggle(Page6, "ULTRA POTATO GRAPHICS", false, function(v) applyPotato(v) end)
+
+-- КНОПКА НАЗНАЧЕНИЯ КЛАВИШИ
+local bindBtn = Instance.new("TextButton", Page6)
+bindBtn.Size = UDim2.new(0.95, 0, 0, 38)
+bindBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+bindBtn.Text = "Bind UI Key: " .. Settings.ToggleKey.Name
+bindBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+bindBtn.Font = Enum.Font.GothamBold
+bindBtn.TextSize = 13
+bindBtn.BorderSizePixel = 0
+bindBtn.AutoButtonColor = false
+Instance.new("UICorner", bindBtn).CornerRadius = UDim.new(0, 6)
+
+bindBtn.MouseButton1Click:Connect(function()
+    IsBindingKey = true
+    bindBtn.Text = "Press any key to bind..."
+    bindBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
 end)
 
-local CloseBtn = Instance.new("TextButton", TitleBar)
-CloseBtn.Size = UDim2.new(0, 30, 0, 30)
-CloseBtn.Position = UDim2.new(1, -35, 0, 5)
-CloseBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
-CloseBtn.Text = "X"
-CloseBtn.TextColor3 = Color3.new(1, 1, 1)
-CloseBtn.Font = Enum.Font.GothamBold
-CloseBtn.BorderSizePixel = 0
-CloseBtn.AutoButtonColor = false
-Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
-CloseBtn.MouseButton1Click:Connect(function()
-    ScriptRunning = false
-    Settings.AutoFarm = false
-    ScreenGui:Destroy()
-end)
-
+-- ============================================================
+-- 2. ОБРАБОТКА ВВОДА (КЛАВИШИ)
+-- ============================================================
 UserInputService.InputBegan:Connect(function(inp, gp)
-    if not gp and inp.KeyCode == Enum.KeyCode.RightShift then
+    -- Логика привязки клавиши
+    if IsBindingKey then
+        IsBindingKey = false
+        Settings.ToggleKey = inp.KeyCode
+        bindBtn.Text = "Bind UI Key: " .. Settings.ToggleKey.Name
+        bindBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+        return
+    end
+
+    -- Использование привязанной клавиши
+    if not gp and inp.KeyCode == Settings.ToggleKey then
         MainFrame.Visible = not MainFrame.Visible
     end
 end)
 
+-- ============================================================
+-- 3. СТРОГИЙ NOCLIP (ПРОХОД СКВОЗЬ СТЕНЫ)
+-- ============================================================
 RunService.Stepped:Connect(function()
     if Settings.Noclip and LocalPlayer.Character then
         for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
             if part:IsA("BasePart") then
-                part.CanCollide = (part.Name == "HumanoidRootPart")
+                part.CanCollide = false -- Отключаем коллизию для ВСЕХ частей
             end
         end
     end
 end)
 
 -- ============================================================
--- 2. УМНЫЙ ПОЛЕТ И ХОДЬБА
+-- 4. УМНЫЙ ПОЛЕТ И ХОДЬБА
 -- ============================================================
 local function flyTo(targetPos, targetObj, timeout)
     local startTime = tick()
@@ -390,7 +417,7 @@ local function flyTo(targetPos, targetObj, timeout)
     local root = ch and ch:FindFirstChild("HumanoidRootPart")
     if not hum or not root then return false end
 
-    -- Если цель близко, идем пешком для экономии
+    -- Если цель близко, идем пешком
     if (root.Position - targetPos).Magnitude < 30 and Settings.WalkSpeed > 0 then
         hum.WalkSpeed = Settings.WalkSpeed
         hum:MoveTo(targetPos)
@@ -438,7 +465,6 @@ local function flyTo(targetPos, targetObj, timeout)
 
         local dir = (targetPos - root.Position).Unit
         bv.Velocity = dir * Settings.FlySpeed
-
         task.wait(0.1)
     end
 
@@ -448,20 +474,8 @@ local function flyTo(targetPos, targetObj, timeout)
 end
 
 -- ============================================================
--- 3. ПРИОРИТЕТ И СОРТИРОВКА ПРЕДМЕТОВ
+-- 5. ЛОГИКА СБОРА ТОКЕНОВ (БЕЗ ПАСХАЛОК)
 -- ============================================================
-local function getTokenPriority(token)
-    local name = string.lower(token.Name)
-    -- Самые ценные
-    if string.find(name, "star") or string.find(name, "mythic") or string.find(name, "gummy") then return 1 end
-    -- Ивентовые
-    if string.find(name, "snowflake") or string.find(name, "gingerbread") then return 2 end
-    -- Ресурсы крафта
-    if string.find(name, "glue") or string.find(name, "oil") or string.find(name, "enzyme") then return 3 end
-    -- Остальное
-    return 4
-end
-
 local function isTokenEnabled(token)
     local name = string.lower(token.Name)
     if string.find(name, "pollen") and not Settings.FarmPollen then return false end
@@ -470,8 +484,6 @@ local function isTokenEnabled(token)
     if string.find(name, "glue") and not Settings.FarmGlue then return false end
     if string.find(name, "oil") and not Settings.FarmOil then return false end
     if string.find(name, "enzyme") and not Settings.FarmEnzymes then return false end
-    if (string.find(name, "star") or string.find(name, "jelly")) and not Settings.FarmStarJelly then return false end
-    if string.find(name, "mythic") and not Settings.FarmMythicEgg then return false end
     if string.find(name, "gumdrop") and not Settings.FarmGumdrops then return false end
     if string.find(name, "snowflake") and not Settings.FarmSnowflakes then return false end
     if string.find(name, "gingerbread") and not Settings.FarmGingerbread then return false end
@@ -489,20 +501,19 @@ local function getBestToken(root)
     if not col then return nil end
     
     local bestToken = nil
-    local bestPriority = 999
     local bestDist = math.huge
     
     for _, it in ipairs(col:GetChildren()) do
-        local pos = it:IsA("BasePart") and it.Position or (it:IsA("Model") and it.PrimaryPart and it.PrimaryPart.Position)
-        if pos and isTokenEnabled(it) then
-            local priority = getTokenPriority(it)
-            local dist = (pos - root.Position).Magnitude
-            
-            -- Если приоритет выше (число меньше), или приоритет тот же но дистанция меньше
-            if priority < bestPriority or (priority == bestPriority and dist < bestDist) then
-                bestPriority = priority
-                bestDist = dist
-                bestToken = it
+        -- Если это пасхалка (Star, Mythic, Gummy), пропускаем её
+        local name = string.lower(it.Name)
+        if not (string.find(name, "star") or string.find(name, "mythic") or string.find(name, "gummy")) then
+            local pos = it:IsA("BasePart") and it.Position or (it:IsA("Model") and it.PrimaryPart and it.PrimaryPart.Position)
+            if pos and isTokenEnabled(it) then
+                local dist = (pos - root.Position).Magnitude
+                if dist < bestDist then
+                    bestDist = dist
+                    bestToken = it
+                end
             end
         end
     end
@@ -510,7 +521,7 @@ local function getBestToken(root)
 end
 
 -- ============================================================
--- 4. ОСТАЛЬНАЯ ЛОГИКА
+-- 6. ОСТАЛЬНАЯ ЛОГИКА (ХИВ, NPC, МАГАЗИН)
 -- ============================================================
 local function getHivePos()
     local hives = workspace:FindFirstChild("Honeycombs")
@@ -553,66 +564,7 @@ local function interactWithNPC(npc, npcPos)
 end
 
 -- ============================================================
--- 5. МАГАЗИН (УЛУЧШЕННЫЙ)
--- ============================================================
-local ShopPrices = {
-    ["Diamond Mask"] = 5000000000, ["Bubble Mask"] = 2500000000,
-    ["Petal Belt"] = 1500000000, ["Petal Wand"] = 1500000000,
-    ["Porcelain Dipper"] = 150000000, ["Pulsar"] = 1000000, ["Elite Barrel"] = 2500000
-}
-local ShopPos = {
-    ["Diamond Mask"] = Vector3.new(-210, 5, -65), ["Bubble Mask"] = Vector3.new(-210, 5, -65),
-    ["Petal Belt"] = Vector3.new(210, 42, 190), ["Petal Wand"] = Vector3.new(210, 42, 190),
-    ["Porcelain Dipper"] = Vector3.new(-18, 176, -137), ["Pulsar"] = Vector3.new(-18, 176, -137), ["Elite Barrel"] = Vector3.new(-18, 176, -137)
-}
-
-local function doShopLogic()
-    local targetItem = Settings.BuyTarget
-    local honey = LocalPlayer.CoreStats and LocalPlayer.CoreStats.Honey.Value or 0
-    local price = ShopPrices[targetItem] or 0
-
-    if honey >= price then
-        StatusText.Text = "Status: Flying to shop for " .. targetItem
-        local pos = ShopPos[targetItem]
-        if flyTo(pos, nil, 30) then
-            local shopModel = workspace:FindFirstChild("Blue HQ", true) or workspace:FindFirstChild("Mountain Top Shop", true) or workspace:FindFirstChild("Spirit Bear", true)
-            if shopModel then
-                local prompt = shopModel:FindFirstChildWhichIsA("ProximityPrompt", true)
-                if prompt then
-                    pcall(function() fireproximityprompt(prompt) end)
-                    pcall(function() prompt:InputHoldBegin(); task.wait(0.2); prompt:InputHoldEnd() end)
-                    task.wait(1.5)
-                end
-            end
-            StatusText.Text = "Status: Trying to buy " .. targetItem
-            local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
-            local clicked = false
-            for _, obj in pairs(playerGui:GetDescendants()) do
-                if obj:IsA("TextButton") and obj.Visible then
-                    local text = obj.Text:lower()
-                    if text:find("buy") or text:find("craft") or text:find(targetItem:lower()) then
-                        local absPos = obj.AbsolutePosition
-                        local absSize = obj.AbsoluteSize
-                        VirtualInputManager:SendMouseButtonEvent(absPos.X + absSize.X/2, absPos.Y + absSize.Y/2, 0, true, game, 1)
-                        task.wait(0.1)
-                        VirtualInputManager:SendMouseButtonEvent(absPos.X + absSize.X/2, absPos.Y + absSize.Y/2, 0, false, game, 1)
-                        clicked = true
-                        break
-                    end
-                end
-            end
-            if clicked then
-                StatusText.Text = "Status: Bought " .. targetItem
-                task.wait(2)
-            end
-        end
-    else
-        StatusText.Text = "Status: Not enough honey for " .. targetItem
-    end
-end
-
--- ============================================================
--- 6. ГЛАВНЫЙ ЦИКЛ
+-- 7. ЦИКЛЫ
 -- ============================================================
 task.spawn(function()
     local ev = ReplicatedStorage:FindFirstChild("Events")
@@ -643,7 +595,6 @@ task.spawn(function()
             if hum and root and Settings.AutoFarm then
                 local actionTaken = false
 
-                -- Конвертация
                 if Settings.AutoConvert and pol and cap and cap.Value > 0 and pol.Value >= (cap.Value * 0.98) then
                     IsConverting = true
                     local hPos = getHivePos()
@@ -660,7 +611,6 @@ task.spawn(function()
                     actionTaken = true
                 end
 
-                -- Квесты
                 if not actionTaken and Settings.AutoQuest and (tick() - lastQuestCheck > Settings.QuestCheckInterval) then
                     local npc, npcPos = nil, nil
                     local searchFolders = {workspace:FindFirstChild("NPCs"), workspace}
@@ -687,27 +637,16 @@ task.spawn(function()
                     end
                 end
 
-                -- Токены с приоритетом
                 if not actionTaken then
                     local bestToken = getBestToken(root)
                     if bestToken then
                         local pos = bestToken:IsA("BasePart") and bestToken.Position or bestToken.PrimaryPart.Position
-                        local priority = getTokenPriority(bestToken)
-                        
-                        if priority == 1 then
-                            StatusText.Text = "Status: GRABBING VALUABLE TOKEN!"
-                        elseif priority == 2 then
-                            StatusText.Text = "Status: Collecting Event Token..."
-                        else
-                            StatusText.Text = "Status: Collecting Token..."
-                        end
-                        
+                        StatusText.Text = "Status: Collecting Token..."
                         flyTo(pos, bestToken, 8)
                         actionTaken = true
                     end
                 end
 
-                -- Патруль поля
                 if not actionTaken then
                     if Settings.FieldCenter and Settings.FieldSize then
                         local randX = Settings.FieldCenter.X + math.random(-(Settings.FieldSize.X/2 - 6), (Settings.FieldSize.X/2 - 6))
@@ -720,14 +659,26 @@ task.spawn(function()
                 if not Settings.AutoFarm then StatusText.Text = "Status: Off" end
                 task.wait(0.5)
             end
-
-            if Settings.AutoBuyEnabled and (tick() - lastShopCheck > 10) then
-                doShopLogic()
-                lastShopCheck = tick()
-            end
         end)
         
         if not success then warn("[BSS Error] " .. tostring(err)) end
         task.wait(0.1)
     end
+end)
+
+-- ЗАКРЫТИЕ
+local CloseBtn = Instance.new("TextButton", TitleBar)
+CloseBtn.Size = UDim2.new(0, 30, 0, 30)
+CloseBtn.Position = UDim2.new(1, -35, 0, 5)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+CloseBtn.Text = "X"
+CloseBtn.TextColor3 = Color3.new(1, 1, 1)
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.BorderSizePixel = 0
+CloseBtn.AutoButtonColor = false
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
+CloseBtn.MouseButton1Click:Connect(function()
+    ScriptRunning = false
+    Settings.AutoFarm = false
+    ScreenGui:Destroy()
 end)
