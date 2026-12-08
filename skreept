@@ -1,4 +1,4 @@
--- BSS AutoFarm v22.0 (Ultimate Secret Filter + No Jump)
+-- BSS AutoFarm v22.5 (Ghost Silhouette Filter + No Jump)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -32,7 +32,7 @@ local questNPCList = {
     "Science Bear", "Dapper Bear", "Polar Bear", "Spirit Bear", "Robo Bear"
 }
 
--- [ИНТЕРФЕЙС ОСТАВЛЕН БЕЗ ИЗМЕНЕНИЙ]
+-- [ИНТЕРФЕЙС]
 local ok, uiParent = pcall(function() return gethui and gethui() or CoreGui end)
 if not ok or not uiParent then uiParent = LocalPlayer:WaitForChild("PlayerGui") end
 if uiParent:FindFirstChild("BSS_ModernUI") then uiParent:FindFirstChild("BSS_ModernUI"):Destroy() end
@@ -62,7 +62,7 @@ local Title = Instance.new("TextLabel", TitleBar)
 Title.Size = UDim2.new(1, -20, 1, 0)
 Title.Position = UDim2.new(0, 15, 0, 0)
 Title.BackgroundTransparency = 1
-Title.Text = "BSS MODERN HUB [v22.0]"
+Title.Text = "BSS MODERN HUB [v22.5]"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
@@ -457,7 +457,7 @@ local function walkTo(targetPos, targetObj, timeout)
 
     hum.WalkSpeed = Settings.WalkSpeed
     
-    -- Принудительно выравниваем высоту, чтобы персонаж не прыгал
+    -- Выравниваем высоту Y, чтобы персонаж не прыгал
     local adjustedTarget = Vector3.new(targetPos.X, root.Position.Y, targetPos.Z)
     hum:MoveTo(adjustedTarget)
     
@@ -482,7 +482,7 @@ local function walkTo(targetPos, targetObj, timeout)
             return true
         end
 
-        -- Прыжок ТОЛЬКО если застрял дольше 4 секунд
+        -- Прыжок ТОЛЬКО если застрял (4 секунды)
         if (root.Position - lastPos).Magnitude > 1 then
             lastPos = root.Position
             stuckTimer = tick()
@@ -499,53 +499,65 @@ local function walkTo(targetPos, targetObj, timeout)
 end
 
 -- ============================================================
--- ЖЕСТКИЙ ФИЛЬТР ТОКЕНОВ (4 УРОВНЯ ЗАЩИТЫ)
+-- ФИЛЬТР ТОКЕНОВ (С ГЛУШИЛКОЙ ДЛЯ ПРИЗРАКОВ)
 -- ============================================================
-local function isSecretToken(token)
-    if not Settings.IgnoreHidden then return false end
-
-    -- 1. Проверка по имени (все возможные вариации)
-    local name = string.lower(token.Name)
-    local blacklist = {
-        "glue", "oil", "enzyme", "jelly", "star", "diamond", "gold", 
-        "moon", "sparkle", "seed", "strawberry", "pineapple", "coconut", 
-        "ticket", "ant", "pass", "gift", "toy", "egg"
-    }
-    for _, b in ipairs(blacklist) do
-        if string.find(name, b) then return true end
-    end
-
-    -- 2. Проверка по тексту (BillboardGui)
-    local gui = token:FindFirstChildWhichIsA("BillboardGui", true)
-    if gui then
-        for _, desc in ipairs(gui:GetDescendants()) do
-            if desc:IsA("TextLabel") then
-                local txt = string.lower(desc.Text)
-                for _, b in ipairs(blacklist) do
-                    if string.find(txt, b) then return true end
-                end
+local function isGhostToken(token)
+    -- Проверяем, не призрак ли это
+    if token:IsA("BasePart") then
+        if token.Transparency > 0.1 then return true end
+    elseif token:IsA("Model") then
+        local hasVisiblePart = false
+        for _, part in ipairs(token:GetDescendants()) do
+            if part:IsA("BasePart") and part.Transparency <= 0.1 then
+                hasVisiblePart = true
+                break
             end
         end
+        if not hasVisiblePart then return true end -- Если все части прозрачные, это призрак
     end
-
-    -- 3. Проверка по высоте (Облака, крыши)
-    local pos = token:IsA("BasePart") and token.Position or (token:IsA("Model") and token.PrimaryPart and token.PrimaryPart.Position)
-    if pos and Settings.FieldCenter then
-        if pos.Y > (Settings.FieldCenter.Y + 35) then return true end
-    end
-
-    -- 4. Проверка по дистанции (Лабиринты, другие поля)
-    if pos and Settings.FieldCenter and Settings.FieldSize then
-        if (pos - Settings.FieldCenter).Magnitude > (Settings.FieldSize.Magnitude / 1.2) then return true end
-    end
-
     return false
 end
 
 local function isTokenEnabled(token)
     if not Settings.WalkTokens then return false end
-    if isSecretToken(token) then return false end -- Если это пасхалка, сразу отменяем
     
+    -- 1. Если это призрак, жестко игнорируем
+    if isGhostToken(token) then return false end
+    
+    -- 2. Если включен IgnoreHidden, проверяем черный список
+    if Settings.IgnoreHidden then
+        local name = string.lower(token.Name)
+        local blacklist = {
+            "glue", "oil", "enzyme", "jelly", "star", "diamond", "gold", 
+            "moon", "sparkle", "seed", "strawberry", "pineapple", "coconut", 
+            "ticket", "ant", "pass", "gift", "toy", "egg", "ghost"
+        }
+        for _, b in ipairs(blacklist) do
+            if string.find(name, b) then return false end
+        end
+
+        -- Проверяем BillboardGui (текст над токеном)
+        local gui = token:FindFirstChildWhichIsA("BillboardGui", true)
+        if gui then
+            for _, desc in ipairs(gui:GetDescendants()) do
+                if desc:IsA("TextLabel") then
+                    local txt = string.lower(desc.Text)
+                    for _, b in ipairs(blacklist) do
+                        if string.find(txt, b) then return false end
+                    end
+                end
+            end
+        end
+
+        -- Проверка по высоте (выше 35 стадов от поля = облако/крыша)
+        local pos = token:IsA("BasePart") and token.Position or (token:IsA("Model") and token.PrimaryPart and token.PrimaryPart.Position)
+        if pos and Settings.FieldCenter then
+            if pos.Y > (Settings.FieldCenter.Y + 35) then return false end
+            if (pos - Settings.FieldCenter).Magnitude > (Settings.FieldSize.Magnitude / 1.2) then return false end
+        end
+    end
+    
+    -- 3. Проверка тумблеров предметов
     local name = string.lower(token.Name)
     if string.find(name, "pollen") and not Settings.FarmPollen then return false end
     if string.find(name, "honey") and not Settings.FarmHoney then return false end
@@ -559,6 +571,7 @@ local function isTokenEnabled(token)
     if string.find(name, "meteor") and not Settings.FarmMeteors then return false end
     if string.find(name, "leaf") and not Settings.FarmLeaves then return false end
     if string.find(name, "mark") and not Settings.FarmMarks then return false end
+
     return true
 end
 
@@ -708,7 +721,6 @@ task.spawn(function()
                             local randX = Settings.FieldCenter.X + math.random(-(Settings.FieldSize.X/2 - 6), (Settings.FieldSize.X/2 - 6))
                             local randZ = Settings.FieldCenter.Z + math.random(-(Settings.FieldSize.Z/2 - 6), (Settings.FieldSize.Z/2 - 6))
                             StatusText.Text = "Status: Running on " .. Settings.SelectedField
-                            -- Передаем Y текущей позиции, чтобы не было прыжков
                             walkTo(Vector3.new(randX, root.Position.Y, randZ), nil, 8) 
                             actionTaken = true
                         end
