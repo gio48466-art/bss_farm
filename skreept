@@ -1,4 +1,4 @@
--- BSS AutoFarm v20.0 (Location & Secret Ignore + Custom Keybind)
+-- BSS AutoFarm v21.0 (Fly to Field, Run on Field)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -16,8 +16,7 @@ local Settings = {
     TargetQuestNPC = "Mother Bear", FieldCenter = nil, FieldSize = nil,
     MenuVisible = true, PotatoMode = false,
     WalkTokens = true, TpTokens = false,
-    IgnoreHidden = true, -- НОВАЯ НАСТРОЙКА: Игнорировать скрытые токены из гайдов
-    -- Фильтры предметов
+    IgnoreHidden = true,
     FarmPollen = true, FarmHoney = true, FarmNectar = true,
     FarmGumdrops = true, FarmSnowflakes = true, FarmGingerbread = true,
     FarmBalloons = true, FarmBubbles = true, FarmFires = true,
@@ -33,9 +32,7 @@ local questNPCList = {
     "Science Bear", "Dapper Bear", "Polar Bear", "Spirit Bear", "Robo Bear"
 }
 
--- ============================================================
--- 1. СОВРЕМЕННЫЙ ИНТЕРФЕЙС
--- ============================================================
+-- [ИНТЕРФЕЙС ОСТАВЛЕН БЕЗ ИЗМЕНЕНИЙ, ЧТОБЫ НЕ ЛОМАТЬ ТВОИ НАСТРОЙКИ]
 local ok, uiParent = pcall(function() return gethui and gethui() or CoreGui end)
 if not ok or not uiParent then uiParent = LocalPlayer:WaitForChild("PlayerGui") end
 if uiParent:FindFirstChild("BSS_ModernUI") then uiParent:FindFirstChild("BSS_ModernUI"):Destroy() end
@@ -65,7 +62,7 @@ local Title = Instance.new("TextLabel", TitleBar)
 Title.Size = UDim2.new(1, -20, 1, 0)
 Title.Position = UDim2.new(0, 15, 0, 0)
 Title.BackgroundTransparency = 1
-Title.Text = "BSS MODERN HUB [v20.0]"
+Title.Text = "BSS MODERN HUB [v21.0]"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
@@ -172,7 +169,6 @@ local function applyPotato(enable)
             end
         end
         pcall(function() UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.QualityLevel1 end)
-        StatusText.Text = "Status: Potato Graphics ON"
     else
         Lighting.GlobalShadows = true
         Lighting.FogEnd = 1000
@@ -188,7 +184,6 @@ local function applyPotato(enable)
             end
         end
         pcall(function() UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.Automatic end)
-        StatusText.Text = "Status: Graphics Restored"
     end
 end
 
@@ -294,12 +289,9 @@ local function createDropdown(parent, title, items, default, callback)
     end)
 end
 
--- ============================================================
--- ЗАПОЛНЕНИЕ ВКЛАДОК
--- ============================================================
+-- ЗАПОЛНЕНИЕ
 createToggle(Page1, "Auto Farm", false, function(v) 
     Settings.AutoFarm = v 
-    StatusText.Text = "Status: Auto Farm " .. (v and "ON" or "OFF")
     if v and (not Settings.FieldCenter or not Settings.FieldSize) then
         local zones = workspace:FindFirstChild("FlowerZones")
         if zones and zones:FindFirstChild(Settings.SelectedField) then
@@ -314,17 +306,10 @@ createToggle(Page1, "Auto Farm", false, function(v)
         end
     end
 end)
-createToggle(Page1, "Auto Dig", false, function(v) 
-    Settings.AutoDig = v 
-    StatusText.Text = "Status: Auto Dig " .. (v and "ON" or "OFF")
-end)
-createToggle(Page1, "Auto Convert", true, function(v) 
-    Settings.AutoConvert = v 
-    StatusText.Text = "Status: Auto Convert " .. (v and "ON" or "OFF")
-end)
+createToggle(Page1, "Auto Dig", false, function(v) Settings.AutoDig = v end)
+createToggle(Page1, "Auto Convert", true, function(v) Settings.AutoConvert = v end)
 createToggle(Page1, "Noclip (Pass Through Walls)", false, function(v) 
     Settings.Noclip = v 
-    StatusText.Text = "Status: Noclip " .. (v and "ON" or "OFF")
     if not v and LocalPlayer.Character then
         for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
             if part:IsA("BasePart") then part.CanCollide = true end
@@ -340,7 +325,6 @@ createDropdown(Page2, "Select Field:",
     Settings.SelectedField, 
     function(name)
         Settings.SelectedField = name
-        StatusText.Text = "Status: Field set to " .. name
         local zones = workspace:FindFirstChild("FlowerZones")
         if zones and zones:FindFirstChild(name) then
             Settings.FieldCenter = zones[name].Position
@@ -353,21 +337,12 @@ createToggle(Page3, "Auto Quests", false, function(v) Settings.AutoQuest = v end
 createToggle(Page3, "Auto Accept Quest", true, function(v) Settings.AutoAcceptQuest = v end)
 createToggle(Page3, "Auto Turn In Quest", true, function(v) Settings.AutoTurnInQuest = v end)
 createStepper(Page3, "Check Interval (sec)", 5, 60, 5, Settings.QuestCheckInterval, function(v) Settings.QuestCheckInterval = v end)
-createDropdown(Page3, "Select Quest NPC:", 
-    questNPCList, 
-    Settings.TargetQuestNPC, 
-    function(name) Settings.TargetQuestNPC = name end
-)
+createDropdown(Page3, "Select Quest NPC:", questNPCList, Settings.TargetQuestNPC, function(name) Settings.TargetQuestNPC = name end)
 
 createToggle(Page4, "Auto Buy / Craft", false, function(v) Settings.AutoBuyEnabled = v end)
 createStepper(Page4, "Buy Check Interval (sec)", 5, 60, 5, 10, function(v) lastShopCheck = tick() - 10 + v end)
-createDropdown(Page4, "Select Item to Buy:", 
-    {"Diamond Mask", "Bubble Mask", "Porcelain Dipper", "Petal Wand", "Petal Belt", "Pulsar", "Elite Barrel"}, 
-    Settings.BuyTarget, 
-    function(name) Settings.BuyTarget = name end
-)
+createDropdown(Page4, "Select Item to Buy:", {"Diamond Mask", "Bubble Mask", "Porcelain Dipper", "Petal Wand", "Petal Belt", "Pulsar", "Elite Barrel"}, Settings.BuyTarget, function(name) Settings.BuyTarget = name end)
 
--- РАЗДЕЛ ITEMS
 createToggle(Page5, "IGNORE HIDDEN/SECRET TOKENS", true, function(v) Settings.IgnoreHidden = v end)
 createToggle(Page5, "Farm Pollen", true, function(v) Settings.FarmPollen = v end)
 createToggle(Page5, "Farm Honey", true, function(v) Settings.FarmHoney = v end)
@@ -382,12 +357,10 @@ createToggle(Page5, "Farm Meteors", true, function(v) Settings.FarmMeteors = v e
 createToggle(Page5, "Farm Leaves", true, function(v) Settings.FarmLeaves = v end)
 createToggle(Page5, "Farm Marks", true, function(v) Settings.FarmMarks = v end)
 
--- MISC
 createToggle(Page6, "Walk Field Tokens", true, function(v) Settings.WalkTokens = v end)
 createToggle(Page6, "Teleport Outside Tokens", false, function(v) Settings.TpTokens = v end)
 createToggle(Page6, "ULTRA POTATO GRAPHICS", false, function(v) applyPotato(v) end)
 
--- КНОПКА НАЗНАЧЕНИЯ КЛАВИШИ
 local bindBtn = Instance.new("TextButton", Page6)
 bindBtn.Size = UDim2.new(0.95, 0, 0, 38)
 bindBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
@@ -398,7 +371,6 @@ bindBtn.TextSize = 13
 bindBtn.BorderSizePixel = 0
 bindBtn.AutoButtonColor = false
 Instance.new("UICorner", bindBtn).CornerRadius = UDim.new(0, 6)
-
 bindBtn.MouseButton1Click:Connect(function()
     IsBindingKey = true
     bindBtn.Text = "Press any key to bind..."
@@ -412,11 +384,9 @@ UserInputService.InputBegan:Connect(function(inp, gp)
             Settings.ToggleKey = inp.KeyCode
             bindBtn.Text = "Bind UI Key: " .. Settings.ToggleKey.Name
             bindBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
-            StatusText.Text = "Status: Key bound to " .. Settings.ToggleKey.Name
         end
         return
     end
-
     if not gp and inp.UserInputType == Enum.UserInputType.Keyboard and inp.KeyCode == Settings.ToggleKey then
         MainFrame.Visible = not MainFrame.Visible
     end
@@ -430,25 +400,15 @@ RunService.Stepped:Connect(function()
     end
 end)
 
+-- ============================================================
+-- ДВИЖЕНИЕ: ПОЛЕТ И ХОДЬБА
+-- ============================================================
 local function flyTo(targetPos, targetObj, timeout)
     local startTime = tick()
     local ch = LocalPlayer.Character
     local hum = ch and ch:FindFirstChild("Humanoid")
     local root = ch and ch:FindFirstChild("HumanoidRootPart")
     if not hum or not root then return false end
-
-    if (root.Position - targetPos).Magnitude < 30 and Settings.WalkSpeed > 0 then
-        hum.WalkSpeed = Settings.WalkSpeed
-        hum:MoveTo(targetPos)
-        while tick() - startTime < (timeout or 10) do
-            if not ScriptRunning or not Settings.AutoFarm then hum:MoveTo(root.Position); return false end
-            if targetObj and not targetObj.Parent then return true end
-            if (root.Position - targetPos).Magnitude < 5 then hum:MoveTo(root.Position); return true end
-            task.wait(0.1)
-        end
-        hum:MoveTo(root.Position)
-        return false
-    end
 
     local bv = Instance.new("BodyVelocity")
     bv.Parent = root
@@ -461,7 +421,10 @@ local function flyTo(targetPos, targetObj, timeout)
             hum:MoveTo(root.Position)
             return false
         end
-        if targetObj and not targetObj.Parent then bv:Destroy(); return true end
+        if targetObj and not targetObj.Parent then
+            bv:Destroy()
+            return true
+        end
 
         ch = LocalPlayer.Character
         hum = ch and ch:FindFirstChild("Humanoid")
@@ -469,7 +432,11 @@ local function flyTo(targetPos, targetObj, timeout)
         if not hum or not root then if bv then bv:Destroy() end; return false end
 
         local dist = (root.Position - targetPos).Magnitude
-        if dist < 5 then bv:Destroy(); hum:MoveTo(root.Position); return true end
+        if dist < 5 then
+            bv:Destroy()
+            hum:MoveTo(root.Position)
+            return true
+        end
 
         local dir = (targetPos - root.Position).Unit
         bv.Velocity = dir * Settings.FlySpeed
@@ -481,25 +448,66 @@ local function flyTo(targetPos, targetObj, timeout)
     return false
 end
 
+local function walkTo(targetPos, targetObj, timeout)
+    local startTime = tick()
+    local ch = LocalPlayer.Character
+    local hum = ch and ch:FindFirstChild("Humanoid")
+    local root = ch and ch:FindFirstChild("HumanoidRootPart")
+    if not hum or not root then return false end
+
+    hum.WalkSpeed = Settings.WalkSpeed
+    hum:MoveTo(targetPos)
+    local lastPos = root.Position
+    local stuckTimer = tick()
+
+    while tick() - startTime < (timeout or 10) do
+        if not ScriptRunning or not Settings.AutoFarm then hum:MoveTo(root.Position); return false end
+        if targetObj and not targetObj.Parent then return true end
+
+        ch = LocalPlayer.Character
+        hum = ch and ch:FindFirstChild("Humanoid")
+        root = ch and ch:FindFirstChild("HumanoidRootPart")
+        if not hum or not root then return false end
+
+        local dist = (root.Position - targetPos).Magnitude
+        if dist < 5 then
+            hum:MoveTo(root.Position)
+            return true
+        end
+
+        -- Прыжки если цель выше
+        if targetPos.Y > root.Position.Y + 1.5 then hum.Jump = true end
+
+        -- Анти-застревание
+        if (root.Position - lastPos).Magnitude > 1 then
+            lastPos = root.Position
+            stuckTimer = tick()
+        elseif tick() - stuckTimer > 1.5 then
+            hum.Jump = true
+            stuckTimer = tick()
+        end
+
+        hum:MoveTo(targetPos)
+        task.wait(0.1)
+    end
+    hum:MoveTo(root.Position)
+    return false
+end
+
 -- ============================================================
--- ЛОГИКА ИГНОРИРОВАНИЯ (ИМЕНА И ЛОКАЦИИ)
+-- ЛОГИКА СБОРА
 -- ============================================================
 local function isTokenEnabled(token)
     if not Settings.WalkTokens then return false end
     local name = string.lower(token.Name)
     
-    -- 1. Игнорируем пасхалки по ИМЕНАМ (из твоих скриншотов)
     if Settings.IgnoreHidden then
-        local blacklist = {
-            "glue", "oil", "enzyme", "star", "jelly", "diamond", "gold", 
-            "moon", "seed", "strawberry", "pineapple", "ant", "ticket", "gift", "eggs"
-        }
+        local blacklist = {"glue", "oil", "enzyme", "star", "jelly", "diamond", "gold", "moon", "seed", "strawberry", "pineapple", "ant", "ticket", "gift", "eggs"}
         for _, b in ipairs(blacklist) do
             if string.find(name, b) then return false end
         end
     end
     
-    -- 2. Проверяем тумблеры предметов
     if string.find(name, "pollen") and not Settings.FarmPollen then return false end
     if string.find(name, "honey") and not Settings.FarmHoney then return false end
     if string.find(name, "nectar") and not Settings.FarmNectar then return false end
@@ -513,17 +521,13 @@ local function isTokenEnabled(token)
     if string.find(name, "leaf") and not Settings.FarmLeaves then return false end
     if string.find(name, "mark") and not Settings.FarmMarks then return false end
 
-    -- 3. Игнорируем по ЛОКАЦИИ (Облака, крыши, далеко от поля)
     if Settings.IgnoreHidden and Settings.FieldCenter then
         local pos = token:IsA("BasePart") and token.Position or (token:IsA("Model") and token.PrimaryPart and token.PrimaryPart.Position)
         if pos then
-            -- Если токен слишком высоко (на облаке или крыше)
             if pos.Y > (Settings.FieldCenter.Y + 50) then return false end
-            -- Если токен далеко от поля (в лабиринте или пещере)
             if (pos - Settings.FieldCenter).Magnitude > (Settings.FieldSize.Magnitude / 1.2) then return false end
         end
     end
-
     return true
 end
 
@@ -545,9 +549,6 @@ local function getBestToken(root)
     return bestToken
 end
 
--- ============================================================
--- ВСПОМОГАТЕЛЬНЫЕ
--- ============================================================
 local function getHivePos()
     local hives = workspace:FindFirstChild("Honeycombs")
     if hives then
@@ -583,7 +584,7 @@ local function interactWithNPC(npc, npcPos)
 end
 
 -- ============================================================
--- ЦИКЛЫ
+-- ГЛАВНЫЙ ЦИКЛ
 -- ============================================================
 task.spawn(function()
     local ev = ReplicatedStorage:FindFirstChild("Events")
@@ -614,11 +615,12 @@ task.spawn(function()
             if hum and root and Settings.AutoFarm then
                 local actionTaken = false
 
+                -- Конвертация (Всегда летим к улью)
                 if Settings.AutoConvert and pol and cap and cap.Value > 0 and pol.Value >= (cap.Value * 0.98) then
                     IsConverting = true
                     local hPos = getHivePos()
                     if hPos then
-                        StatusText.Text = "Status: Going to Hive..."
+                        StatusText.Text = "Status: Flying to Hive..."
                         flyTo(hPos, nil, 20)
                         if hCmd then pcall(function() hCmd:FireServer("ToggleHoneyMaking") end) end
                         StatusText.Text = "Status: Converting..."
@@ -630,6 +632,7 @@ task.spawn(function()
                     actionTaken = true
                 end
 
+                -- Квесты (Всегда летим к NPC)
                 if not actionTaken and Settings.AutoQuest and (tick() - lastQuestCheck > Settings.QuestCheckInterval) then
                     local npc, npcPos = nil, nil
                     local searchFolders = {workspace:FindFirstChild("NPCs"), workspace}
@@ -644,7 +647,7 @@ task.spawn(function()
                         end
                     end
                     if npc and npcPos then
-                        StatusText.Text = "Status: Going to NPC..."
+                        StatusText.Text = "Status: Flying to NPC..."
                         if flyTo(npcPos, nil, 25) then
                             interactWithNPC(npc, npcPos)
                             if Settings.AutoAcceptQuest then interactWithNPC(npc, npcPos) end
@@ -656,22 +659,44 @@ task.spawn(function()
                     end
                 end
 
-                if not actionTaken then
-                    local bestToken = getBestToken(root)
-                    if bestToken then
-                        local pos = bestToken:IsA("BasePart") and bestToken.Position or bestToken.PrimaryPart.Position
-                        StatusText.Text = "Status: Collecting Safe Token..."
-                        flyTo(pos, bestToken, 8)
-                        actionTaken = true
-                    end
+                -- Проверяем, находимся ли мы внутри поля
+                local inField = false
+                if Settings.FieldCenter and Settings.FieldSize then
+                    local distToCenter = (root.Position - Settings.FieldCenter).Magnitude
+                    local fieldRadius = Settings.FieldSize.Magnitude / 2
+                    if distToCenter <= fieldRadius + 15 then inField = true end
                 end
 
+                -- Сбор токенов и патруль
                 if not actionTaken then
-                    if Settings.FieldCenter and Settings.FieldSize then
-                        local randX = Settings.FieldCenter.X + math.random(-(Settings.FieldSize.X/2 - 6), (Settings.FieldSize.X/2 - 6))
-                        local randZ = Settings.FieldCenter.Z + math.random(-(Settings.FieldSize.Z/2 - 6), (Settings.FieldSize.Z/2 - 6))
-                        StatusText.Text = "Status: Farming " .. Settings.SelectedField
-                        flyTo(Vector3.new(randX, Settings.FieldCenter.Y, randZ), nil, 6)
+                    local bestToken = getBestToken(root)
+                    
+                    if inField then
+                        -- ВНУТРИ ПОЛЯ: Идем пешком
+                        if bestToken then
+                            local pos = bestToken:IsA("BasePart") and bestToken.Position or bestToken.PrimaryPart.Position
+                            StatusText.Text = "Status: Running to Token..."
+                            walkTo(pos, bestToken, 10)
+                            actionTaken = true
+                        else
+                            local randX = Settings.FieldCenter.X + math.random(-(Settings.FieldSize.X/2 - 6), (Settings.FieldSize.X/2 - 6))
+                            local randZ = Settings.FieldCenter.Z + math.random(-(Settings.FieldSize.Z/2 - 6), (Settings.FieldSize.Z/2 - 6))
+                            StatusText.Text = "Status: Running on " .. Settings.SelectedField
+                            walkTo(Vector3.new(randX, Settings.FieldCenter.Y, randZ), nil, 8)
+                            actionTaken = true
+                        end
+                    else
+                        -- ВНЕ ПОЛЯ: Летим
+                        if bestToken and Settings.TpTokens then
+                            local pos = bestToken:IsA("BasePart") and bestToken.Position or bestToken.PrimaryPart.Position
+                            StatusText.Text = "Status: Flying to Outside Token..."
+                            flyTo(pos, bestToken, 10)
+                            actionTaken = true
+                        elseif Settings.FieldCenter then
+                            StatusText.Text = "Status: Flying to Field..."
+                            flyTo(Settings.FieldCenter, nil, 20)
+                            actionTaken = true
+                        end
                     end
                 end
             else
