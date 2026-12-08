@@ -1,4 +1,4 @@
--- BSS AutoFarm v23.1 (Hover Flight + Sprout Priority)
+-- BSS AutoFarm v24.5 (Instant Heartbeat Token Collector)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -11,7 +11,7 @@ local LocalPlayer = Players.LocalPlayer
 local Settings = {
     AutoFarm = false, AutoDig = false, AutoConvert = true, 
     AutoQuest = false, AutoAcceptQuest = true, AutoTurnInQuest = true,
-    Noclip = false, WalkSpeed = 80, FlySpeed = 40, FlyHeight = 25, -- НОВОЕ: Высота полета
+    Noclip = false, WalkSpeed = 80, FlySpeed = 40, FlyHeight = 25,
     SelectedField = "Sunflower Field",
     TargetQuestNPC = "Mother Bear", FieldCenter = nil, FieldSize = nil,
     MenuVisible = true, PotatoMode = false,
@@ -71,7 +71,7 @@ local Title = Instance.new("TextLabel", TitleBar)
 Title.Size = UDim2.new(1, -20, 1, 0)
 Title.Position = UDim2.new(0, 15, 0, 0)
 Title.BackgroundTransparency = 1
-Title.Text = "BSS MODERN HUB [v23.1]"
+Title.Text = "BSS MODERN HUB [v24.5]"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
@@ -370,7 +370,7 @@ createToggle(Page1, "Noclip (Pass Through Walls)", false, function(v)
 end)
 createStepper(Page1, "Walk Speed", 16, 200, 5, Settings.WalkSpeed, function(v) Settings.WalkSpeed = v end)
 createStepper(Page1, "Fly Speed", 10, 100, 5, Settings.FlySpeed, function(v) Settings.FlySpeed = v end)
-createStepper(Page1, "Hover Height", 10, 100, 5, Settings.FlyHeight, function(v) Settings.FlyHeight = v end) -- НОВАЯ НАСТРОЙКА
+createStepper(Page1, "Hover Height", 10, 100, 5, Settings.FlyHeight, function(v) Settings.FlyHeight = v end)
 createStepper(Page1, "Convert Delay (sec)", 2, 30, 1, Settings.ConvertDelay, function(v) Settings.ConvertDelay = v end)
 
 createDropdown(Page2, "Select Field:", 
@@ -457,7 +457,7 @@ RunService.Stepped:Connect(function()
 end)
 
 -- ============================================================
--- ДВИЖЕНИЕ: ПОЛЕТ И ХОДЬБА
+-- ДВИЖЕНИЕ: ПОЛЕТ
 -- ============================================================
 local function flyTo(targetPos, targetObj, timeout)
     local startTime = tick()
@@ -504,53 +504,6 @@ local function flyTo(targetPos, targetObj, timeout)
     return false
 end
 
-local function walkTo(targetPos, targetObj, timeout)
-    local startTime = tick()
-    local ch = LocalPlayer.Character
-    local hum = ch and ch:FindFirstChild("Humanoid")
-    local root = ch and ch:FindFirstChild("HumanoidRootPart")
-    if not hum or not root then return false end
-
-    hum.WalkSpeed = Settings.WalkSpeed
-    local adjustedTarget = Vector3.new(targetPos.X, root.Position.Y, targetPos.Z)
-    hum:MoveTo(adjustedTarget)
-    
-    local lastPos = root.Position
-    local stuckTimer = tick()
-
-    while tick() - startTime < (timeout or 10) do
-        if not ScriptRunning or not Settings.AutoFarm then 
-            hum:MoveTo(root.Position)
-            return false 
-        end
-        if targetObj and not targetObj.Parent then return true end
-
-        ch = LocalPlayer.Character
-        hum = ch and ch:FindFirstChild("Humanoid")
-        root = ch and ch:FindFirstChild("HumanoidRootPart")
-        if not hum or not root then return false end
-
-        local dist = (root.Position - targetPos).Magnitude
-        if dist < 5 then
-            hum:MoveTo(root.Position)
-            return true
-        end
-
-        if (root.Position - lastPos).Magnitude > 1 then
-            lastPos = root.Position
-            stuckTimer = tick()
-        elseif tick() - stuckTimer > 4 then
-            hum.Jump = true
-            stuckTimer = tick()
-        end
-
-        hum:MoveTo(adjustedTarget)
-        task.wait(0.1)
-    end
-    hum:MoveTo(root.Position)
-    return false
-end
-
 -- ============================================================
 -- ПОИСК РОСТКОВ
 -- ============================================================
@@ -594,7 +547,7 @@ local function getActiveSprout(rootPos)
 end
 
 -- ============================================================
--- ФИЛЬТР ТОКЕНОВ
+-- ФИЛЬТР ТОКЕНОВ (ОПТИМИЗИРОВАН)
 -- ============================================================
 local function isGhostToken(token)
     if token:IsA("BasePart") then
@@ -666,19 +619,14 @@ end
 local function getBestToken(root)
     local col = workspace:FindFirstChild("Collectibles")
     if not col then return nil end
-    local bestToken = nil
-    local bestDist = math.huge
+    -- Берем первый попавшийся токен, чтобы не тратить время на перебор всего
     for _, it in ipairs(col:GetChildren()) do
         local pos = it:IsA("BasePart") and it.Position or (it:IsA("Model") and it.PrimaryPart and it.PrimaryPart.Position)
         if pos and isTokenEnabled(it) then
-            local dist = (pos - root.Position).Magnitude
-            if dist < bestDist then
-                bestDist = dist
-                bestToken = it
-            end
+            return it
         end
     end
-    return bestToken
+    return nil
 end
 
 local function getHivePos()
@@ -716,7 +664,35 @@ local function interactWithNPC(npc, npcPos)
 end
 
 -- ============================================================
--- ГЛАВНЫЙ ЦИКЛ
+-- ОТДЕЛЬНЫЙ ПОТОК ДЛЯ МГНОВЕННОГО СБОРА ТОКЕНОВ (HEARTBEAT)
+-- ============================================================
+RunService.Heartbeat:Connect(function()
+    if not ScriptRunning or not Settings.AutoFarm or not Settings.WalkTokens then return end
+    
+    local ch = LocalPlayer.Character
+    local root = ch and ch:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+
+    -- Проверяем, находимся ли мы в поле
+    local inField = false
+    if Settings.FieldCenter and Settings.FieldSize then
+        local distToCenter = (root.Position - Settings.FieldCenter).Magnitude
+        local fieldRadius = Settings.FieldSize.Magnitude / 2
+        if distToCenter <= fieldRadius + 15 then inField = true end
+    end
+
+    if inField then
+        local bestToken = getBestToken(root)
+        if bestToken then
+            local pos = bestToken:IsA("BasePart") and bestToken.Position or bestToken.PrimaryPart.Position
+            -- Мгновенный телепорт на 3 стада выше токена
+            root.CFrame = CFrame.new(pos + Vector3.new(0, 3, 0))
+        end
+    end
+end)
+
+-- ============================================================
+-- ГЛАВНЫЙ ЦИКЛ (РОСТКИ, КВЕСТЫ, КОНВЕРТАЦИЯ)
 -- ============================================================
 task.spawn(function()
     local ev = ReplicatedStorage:FindFirstChild("Events")
@@ -747,13 +723,12 @@ task.spawn(function()
             if hum and root and Settings.AutoFarm then
                 local actionTaken = false
 
-                -- РОСТКИ (ПРИОРИТЕТ)
+                -- РОСТКИ
                 if Settings.FarmSprouts and (not pol or not cap or pol.Value < cap.Value * 0.95) then
                     local activeSprout = getActiveSprout(root.Position)
                     if activeSprout then
                         StatusText.Text = "Status: PRIORITY! Flying to Sprout..."
                         local sproutPos = activeSprout:IsA("BasePart") and activeSprout.Position or activeSprout.PrimaryPart.Position
-                        -- Летим с небольшим зазором вверх, чтобы не провалиться в текстуры ростка
                         flyTo(sproutPos + Vector3.new(0, 5, 0), activeSprout, 25)
                         task.wait(1)
                         actionTaken = true
@@ -804,7 +779,7 @@ task.spawn(function()
                     end
                 end
 
-                -- ТОКЕНЫ И ПАТРУЛЬ
+                -- Если мы не в поле и не заняты другими делами, летим на поле
                 if not actionTaken then
                     local inField = false
                     if Settings.FieldCenter and Settings.FieldSize then
@@ -813,34 +788,23 @@ task.spawn(function()
                         if distToCenter <= fieldRadius + 15 then inField = true end
                     end
 
-                    local bestToken = getBestToken(root)
-                    
-                    if inField then
-                        if bestToken then
-                            local pos = bestToken:IsA("BasePart") and bestToken.Position or bestToken.PrimaryPart.Position
-                            StatusText.Text = "Status: Running to Token..."
-                            walkTo(pos, bestToken, 10)
-                            actionTaken = true
-                        else
-                            local randX = Settings.FieldCenter.X + math.random(-(Settings.FieldSize.X/2 - 6), (Settings.FieldSize.X/2 - 6))
-                            local randZ = Settings.FieldCenter.Z + math.random(-(Settings.FieldSize.Z/2 - 6), (Settings.FieldSize.Z/2 - 6))
-                            StatusText.Text = "Status: Running on " .. Settings.SelectedField
-                            walkTo(Vector3.new(randX, root.Position.Y, randZ), nil, 8) 
-                            actionTaken = true
-                        end
-                    else
-                        if bestToken and Settings.TpTokens then
-                            local pos = bestToken:IsA("BasePart") and bestToken.Position or bestToken.PrimaryPart.Position
-                            StatusText.Text = "Status: Flying to Outside Token..."
-                            flyTo(pos, bestToken, 10)
-                            actionTaken = true
+                    if not inField then
+                        if Settings.TpTokens and getBestToken(root) then
+                             -- Телепорт к токену вне поля (если включено)
                         elseif Settings.FieldCenter then
                             StatusText.Text = "Status: Flying to Field (Hovering)..."
-                            -- НОВОЕ: Летим на высоту FlyHeight над центром поля, чтобы не провалиться
                             local hoverTarget = Settings.FieldCenter + Vector3.new(0, Settings.FlyHeight, 0)
                             flyTo(hoverTarget, nil, 20)
                             actionTaken = true
                         end
+                    else
+                        -- Мы в поле, но токенов нет. Просто бегаем пешком (Heartbeat сам подхватит токены, если они появятся)
+                        local randX = Settings.FieldCenter.X + math.random(-(Settings.FieldSize.X/2 - 6), (Settings.FieldSize.X/2 - 6))
+                        local randZ = Settings.FieldCenter.Z + math.random(-(Settings.FieldSize.Z/2 - 6), (Settings.FieldSize.Z/2 - 6))
+                        StatusText.Text = "Status: Running on " .. Settings.SelectedField
+                        hum.WalkSpeed = Settings.WalkSpeed
+                        hum:MoveTo(Vector3.new(randX, root.Position.Y, randZ))
+                        task.wait(0.5)
                     end
                 end
             else
