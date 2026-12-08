@@ -1,4 +1,4 @@
--- BSS AutoFarm v21.0 (Fly to Field, Run on Field)
+-- BSS AutoFarm v21.1 (No Jump + Strict Ignore)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -32,7 +32,7 @@ local questNPCList = {
     "Science Bear", "Dapper Bear", "Polar Bear", "Spirit Bear", "Robo Bear"
 }
 
--- [ИНТЕРФЕЙС ОСТАВЛЕН БЕЗ ИЗМЕНЕНИЙ, ЧТОБЫ НЕ ЛОМАТЬ ТВОИ НАСТРОЙКИ]
+-- [ИНТЕРФЕЙС]
 local ok, uiParent = pcall(function() return gethui and gethui() or CoreGui end)
 if not ok or not uiParent then uiParent = LocalPlayer:WaitForChild("PlayerGui") end
 if uiParent:FindFirstChild("BSS_ModernUI") then uiParent:FindFirstChild("BSS_ModernUI"):Destroy() end
@@ -62,7 +62,7 @@ local Title = Instance.new("TextLabel", TitleBar)
 Title.Size = UDim2.new(1, -20, 1, 0)
 Title.Position = UDim2.new(0, 15, 0, 0)
 Title.BackgroundTransparency = 1
-Title.Text = "BSS MODERN HUB [v21.0]"
+Title.Text = "BSS MODERN HUB [v21.1]"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
@@ -401,7 +401,7 @@ RunService.Stepped:Connect(function()
 end)
 
 -- ============================================================
--- ДВИЖЕНИЕ: ПОЛЕТ И ХОДЬБА
+-- ДВИЖЕНИЕ: ПОЛЕТ И ХОДЬБА (БЕЗ ПРЫЖКОВ)
 -- ============================================================
 local function flyTo(targetPos, targetObj, timeout)
     local startTime = tick()
@@ -456,12 +456,19 @@ local function walkTo(targetPos, targetObj, timeout)
     if not hum or not root then return false end
 
     hum.WalkSpeed = Settings.WalkSpeed
-    hum:MoveTo(targetPos)
+    
+    -- Устанавливаем высоту Y по полу, чтобы персонаж не пытался "лететь" вверх
+    local adjustedTarget = Vector3.new(targetPos.X, root.Position.Y, targetPos.Z)
+    hum:MoveTo(adjustedTarget)
+    
     local lastPos = root.Position
     local stuckTimer = tick()
 
     while tick() - startTime < (timeout or 10) do
-        if not ScriptRunning or not Settings.AutoFarm then hum:MoveTo(root.Position); return false end
+        if not ScriptRunning or not Settings.AutoFarm then 
+            hum:MoveTo(root.Position)
+            return false 
+        end
         if targetObj and not targetObj.Parent then return true end
 
         ch = LocalPlayer.Character
@@ -475,19 +482,16 @@ local function walkTo(targetPos, targetObj, timeout)
             return true
         end
 
-        -- Прыжки если цель выше
-        if targetPos.Y > root.Position.Y + 1.5 then hum.Jump = true end
-
-        -- Анти-застревание
+        -- Никаких прыжков на ровном месте. Прыжок только если реально застрял (4 сек)
         if (root.Position - lastPos).Magnitude > 1 then
             lastPos = root.Position
             stuckTimer = tick()
-        elseif tick() - stuckTimer > 1.5 then
+        elseif tick() - stuckTimer > 4 then
             hum.Jump = true
             stuckTimer = tick()
         end
 
-        hum:MoveTo(targetPos)
+        hum:MoveTo(adjustedTarget)
         task.wait(0.1)
     end
     hum:MoveTo(root.Position)
@@ -495,19 +499,25 @@ local function walkTo(targetPos, targetObj, timeout)
 end
 
 -- ============================================================
--- ЛОГИКА СБОРА
+-- СТРОГИЙ ИГНОР ТОКЕНОВ
 -- ============================================================
 local function isTokenEnabled(token)
     if not Settings.WalkTokens then return false end
     local name = string.lower(token.Name)
     
+    -- Если включен игнор секреток, проверяем по огромному черному списку
     if Settings.IgnoreHidden then
-        local blacklist = {"glue", "oil", "enzyme", "star", "jelly", "diamond", "gold", "moon", "seed", "strawberry", "pineapple", "ant", "ticket", "gift", "eggs"}
+        local blacklist = {
+            "glue", "oil", "enzyme", "jelly", "diamond", "gold", 
+            "moon", "seed", "strawberry", "pineapple", "ant", "ticket", 
+            "gift", "eggs", "star", "pass", "sparkles", "sunflower seed"
+        }
         for _, b in ipairs(blacklist) do
             if string.find(name, b) then return false end
         end
     end
     
+    -- Проверяем тумблеры обычных ресурсов
     if string.find(name, "pollen") and not Settings.FarmPollen then return false end
     if string.find(name, "honey") and not Settings.FarmHoney then return false end
     if string.find(name, "nectar") and not Settings.FarmNectar then return false end
@@ -521,11 +531,11 @@ local function isTokenEnabled(token)
     if string.find(name, "leaf") and not Settings.FarmLeaves then return false end
     if string.find(name, "mark") and not Settings.FarmMarks then return false end
 
+    -- Дополнительная проверка по высоте (на всякий случай)
     if Settings.IgnoreHidden and Settings.FieldCenter then
         local pos = token:IsA("BasePart") and token.Position or (token:IsA("Model") and token.PrimaryPart and token.PrimaryPart.Position)
-        if pos then
-            if pos.Y > (Settings.FieldCenter.Y + 50) then return false end
-            if (pos - Settings.FieldCenter).Magnitude > (Settings.FieldSize.Magnitude / 1.2) then return false end
+        if pos and pos.Y > (Settings.FieldCenter.Y + 60) then 
+            return false 
         end
     end
     return true
@@ -615,7 +625,7 @@ task.spawn(function()
             if hum and root and Settings.AutoFarm then
                 local actionTaken = false
 
-                -- Конвертация (Всегда летим к улью)
+                -- Конвертация (Летим к улью)
                 if Settings.AutoConvert and pol and cap and cap.Value > 0 and pol.Value >= (cap.Value * 0.98) then
                     IsConverting = true
                     local hPos = getHivePos()
@@ -632,7 +642,7 @@ task.spawn(function()
                     actionTaken = true
                 end
 
-                -- Квесты (Всегда летим к NPC)
+                -- Квесты (Летим к NPC)
                 if not actionTaken and Settings.AutoQuest and (tick() - lastQuestCheck > Settings.QuestCheckInterval) then
                     local npc, npcPos = nil, nil
                     local searchFolders = {workspace:FindFirstChild("NPCs"), workspace}
@@ -659,7 +669,7 @@ task.spawn(function()
                     end
                 end
 
-                -- Проверяем, находимся ли мы внутри поля
+                -- Определяем, в поле ли мы
                 local inField = false
                 if Settings.FieldCenter and Settings.FieldSize then
                     local distToCenter = (root.Position - Settings.FieldCenter).Magnitude
@@ -667,12 +677,11 @@ task.spawn(function()
                     if distToCenter <= fieldRadius + 15 then inField = true end
                 end
 
-                -- Сбор токенов и патруль
+                -- Сбор и патруль
                 if not actionTaken then
                     local bestToken = getBestToken(root)
                     
                     if inField then
-                        -- ВНУТРИ ПОЛЯ: Идем пешком
                         if bestToken then
                             local pos = bestToken:IsA("BasePart") and bestToken.Position or bestToken.PrimaryPart.Position
                             StatusText.Text = "Status: Running to Token..."
@@ -682,11 +691,10 @@ task.spawn(function()
                             local randX = Settings.FieldCenter.X + math.random(-(Settings.FieldSize.X/2 - 6), (Settings.FieldSize.X/2 - 6))
                             local randZ = Settings.FieldCenter.Z + math.random(-(Settings.FieldSize.Z/2 - 6), (Settings.FieldSize.Z/2 - 6))
                             StatusText.Text = "Status: Running on " .. Settings.SelectedField
-                            walkTo(Vector3.new(randX, Settings.FieldCenter.Y, randZ), nil, 8)
+                            walkTo(Vector3.new(randX, root.Position.Y, randZ), nil, 8) -- Берем Y персонажа, чтобы не прыгать
                             actionTaken = true
                         end
                     else
-                        -- ВНЕ ПОЛЯ: Летим
                         if bestToken and Settings.TpTokens then
                             local pos = bestToken:IsA("BasePart") and bestToken.Position or bestToken.PrimaryPart.Position
                             StatusText.Text = "Status: Flying to Outside Token..."
