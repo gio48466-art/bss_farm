@@ -1,4 +1,4 @@
--- BSS AutoFarm v24.5 (Instant Heartbeat Token Collector)
+-- BSS AutoFarm v25.0 (Fast Run Collection)
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
@@ -71,7 +71,7 @@ local Title = Instance.new("TextLabel", TitleBar)
 Title.Size = UDim2.new(1, -20, 1, 0)
 Title.Position = UDim2.new(0, 15, 0, 0)
 Title.BackgroundTransparency = 1
-Title.Text = "BSS MODERN HUB [v24.5]"
+Title.Text = "BSS MODERN HUB [v25.0]"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
@@ -547,7 +547,7 @@ local function getActiveSprout(rootPos)
 end
 
 -- ============================================================
--- ФИЛЬТР ТОКЕНОВ (ОПТИМИЗИРОВАН)
+-- ФИЛЬТР ТОКЕНОВ
 -- ============================================================
 local function isGhostToken(token)
     if token:IsA("BasePart") then
@@ -619,7 +619,7 @@ end
 local function getBestToken(root)
     local col = workspace:FindFirstChild("Collectibles")
     if not col then return nil end
-    -- Берем первый попавшийся токен, чтобы не тратить время на перебор всего
+    -- Берем первый попавшийся токен
     for _, it in ipairs(col:GetChildren()) do
         local pos = it:IsA("BasePart") and it.Position or (it:IsA("Model") and it.PrimaryPart and it.PrimaryPart.Position)
         if pos and isTokenEnabled(it) then
@@ -664,16 +664,16 @@ local function interactWithNPC(npc, npcPos)
 end
 
 -- ============================================================
--- ОТДЕЛЬНЫЙ ПОТОК ДЛЯ МГНОВЕННОГО СБОРА ТОКЕНОВ (HEARTBEAT)
+-- ФОНОВЫЙ БЕГ ЗА ТОКЕНАМИ (HEARTBEAT)
 -- ============================================================
 RunService.Heartbeat:Connect(function()
-    if not ScriptRunning or not Settings.AutoFarm or not Settings.WalkTokens then return end
+    if not ScriptRunning or not Settings.AutoFarm or not Settings.WalkTokens or IsConverting then return end
     
     local ch = LocalPlayer.Character
+    local hum = ch and ch:FindFirstChild("Humanoid")
     local root = ch and ch:FindFirstChild("HumanoidRootPart")
-    if not root then return end
+    if not hum or not root then return end
 
-    -- Проверяем, находимся ли мы в поле
     local inField = false
     if Settings.FieldCenter and Settings.FieldSize then
         local distToCenter = (root.Position - Settings.FieldCenter).Magnitude
@@ -684,15 +684,22 @@ RunService.Heartbeat:Connect(function()
     if inField then
         local bestToken = getBestToken(root)
         if bestToken then
-            local pos = bestToken:IsA("BasePart") and bestToken.Position or bestToken.PrimaryPart.Position
-            -- Мгновенный телепорт на 3 стада выше токена
-            root.CFrame = CFrame.new(pos + Vector3.new(0, 3, 0))
+            local pos = bestToken:IsA("BasePart") and bestToken.Position or (bestToken:IsA("Model") and bestToken.PrimaryPart and bestToken.PrimaryPart.Position)
+            if pos then
+                local dist = (root.Position - pos).Magnitude
+                if dist < 6 then
+                    hum:MoveTo(root.Position) -- Стоим на месте, ждем пока пчелы соберут
+                else
+                    hum.WalkSpeed = Settings.WalkSpeed
+                    hum:MoveTo(pos) -- Просто бежим к токену
+                end
+            end
         end
     end
 end)
 
 -- ============================================================
--- ГЛАВНЫЙ ЦИКЛ (РОСТКИ, КВЕСТЫ, КОНВЕРТАЦИЯ)
+-- ГЛАВНЫЙ ЦИКЛ
 -- ============================================================
 task.spawn(function()
     local ev = ReplicatedStorage:FindFirstChild("Events")
@@ -723,7 +730,7 @@ task.spawn(function()
             if hum and root and Settings.AutoFarm then
                 local actionTaken = false
 
-                -- РОСТКИ
+                -- РОСТКИ (ПРИОРИТЕТ)
                 if Settings.FarmSprouts and (not pol or not cap or pol.Value < cap.Value * 0.95) then
                     local activeSprout = getActiveSprout(root.Position)
                     if activeSprout then
@@ -779,7 +786,7 @@ task.spawn(function()
                     end
                 end
 
-                -- Если мы не в поле и не заняты другими делами, летим на поле
+                -- ЕСЛИ СВОБОДЕН
                 if not actionTaken then
                     local inField = false
                     if Settings.FieldCenter and Settings.FieldSize then
@@ -789,22 +796,25 @@ task.spawn(function()
                     end
 
                     if not inField then
-                        if Settings.TpTokens and getBestToken(root) then
-                             -- Телепорт к токену вне поля (если включено)
-                        elseif Settings.FieldCenter then
-                            StatusText.Text = "Status: Flying to Field (Hovering)..."
-                            local hoverTarget = Settings.FieldCenter + Vector3.new(0, Settings.FlyHeight, 0)
-                            flyTo(hoverTarget, nil, 20)
-                            actionTaken = true
-                        end
+                        StatusText.Text = "Status: Flying to Field (Hovering)..."
+                        local hoverTarget = Settings.FieldCenter + Vector3.new(0, Settings.FlyHeight, 0)
+                        flyTo(hoverTarget, nil, 20)
+                        actionTaken = true
                     else
-                        -- Мы в поле, но токенов нет. Просто бегаем пешком (Heartbeat сам подхватит токены, если они появятся)
-                        local randX = Settings.FieldCenter.X + math.random(-(Settings.FieldSize.X/2 - 6), (Settings.FieldSize.X/2 - 6))
-                        local randZ = Settings.FieldCenter.Z + math.random(-(Settings.FieldSize.Z/2 - 6), (Settings.FieldSize.Z/2 - 6))
-                        StatusText.Text = "Status: Running on " .. Settings.SelectedField
-                        hum.WalkSpeed = Settings.WalkSpeed
-                        hum:MoveTo(Vector3.new(randX, root.Position.Y, randZ))
-                        task.wait(0.5)
+                        -- Если в поле и токенов нет, просто патрулируем
+                        local bestToken = getBestToken(root)
+                        if not bestToken then
+                            local randX = Settings.FieldCenter.X + math.random(-(Settings.FieldSize.X/2 - 6), (Settings.FieldSize.X/2 - 6))
+                            local randZ = Settings.FieldCenter.Z + math.random(-(Settings.FieldSize.Z/2 - 6), (Settings.FieldSize.Z/2 - 6))
+                            StatusText.Text = "Status: Running on " .. Settings.SelectedField
+                            hum.WalkSpeed = Settings.WalkSpeed
+                            hum:MoveTo(Vector3.new(randX, root.Position.Y, randZ))
+                            task.wait(1)
+                        else
+                            -- Если токен есть, Heartbeat сам будет к нему бежать
+                            StatusText.Text = "Status: Collecting Tokens..."
+                            task.wait(0.1)
+                        end
                     end
                 end
             else
